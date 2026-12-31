@@ -14,12 +14,12 @@
 
 | Task | Description | Progress |
 |------|-------------|----------|
-| Task 1 | Foundation and Project Management | 1/10 |
+| Task 1 | Foundation and Project Management | 2/10 |
 | Task 2 | Backlog and Kanban Board | 0/10 |
 | Task 3 | Sprint and Bug Management | 0/10 |
 | Task 4 | Extensions and Final Delivery | 0/10 |
 
-Overall Progress: 1/40
+Overall Progress: 2/40
 
 ## 3. Ticket Status
 
@@ -58,7 +58,10 @@ Acceptance Criteria:
 - Frontend assets compile.
 - Existing documentation is preserved.
 
-## [R] SF-102: Project Configuration
+## [x] SF-102: Project Configuration
+
+- Merged into main (commit `3a4e1fd`).
+- Teammate review status is preserved as originally recorded (no separate reviewer name or approval logged).
 
 - Review project documentation.
 - Configure coding standards.
@@ -72,7 +75,7 @@ Acceptance Criteria:
 - Documentation is consistent.
 - Sensitive files are excluded from Git.
 
-## [ ] SF-103: Database and User Foundation
+## [R] SF-103: Database and User Foundation
 
 - Configure users migration.
 - Create UserRole Enum.

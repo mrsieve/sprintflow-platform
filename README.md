@@ -2,7 +2,7 @@
 
 SprintFlow is an Agile project management web application built with Laravel. It is designed to help development teams organize projects, manage backlogs, run Kanban boards, plan sprints, track bugs, monitor attention warnings, and log working time.
 
-> Current status: Foundation stage (Laravel 12 setup and project configuration). Application modules listed below are planned according to `docs/PROJECT-PLAN.md` and are not yet implemented.
+> Current status: Foundation stage (Laravel 12 setup, project configuration, database and user foundation). Authentication UI and application modules listed below are planned according to `docs/PROJECT-PLAN.md` and are not yet implemented.
 
 ## Technology Stack
 
@@ -50,10 +50,10 @@ composer install && npm install
 cp .env.example .env && php artisan key:generate
 ```
 
-3. Run database migrations (configure `DB_*` in `.env` first):
+3. Run database migrations and optional local demo seeding (configure `DB_*` in `.env` first):
 
 ```bash
-php artisan migrate
+php artisan migrate && php artisan db:seed
 ```
 
 4. Build frontend assets:
@@ -92,9 +92,9 @@ npm run dev
 npm run build
 ```
 
-## Planned Demonstration Accounts
+## Demonstration Accounts (Development Only)
 
-The following five development-only accounts using the `sprintflow.test` domain are planned in `docs/DATABASE-DESIGN.md`. Authentication and database seeding are scheduled for upcoming tickets (SF-103 and SF-104); these accounts are not yet seeded in the current codebase.
+The following five development-only accounts using the `sprintflow.test` domain are seeded by `DemoDataSeeder` when running `php artisan db:seed` in `local` or `testing` environments. `DemoDataSeeder` skips seeding in production and does not overwrite existing user records. Authentication routes and the login UI are scheduled for SF-104.
 
 | Name | Role | Email |
 |------|------|-------|
@@ -104,7 +104,13 @@ The following five development-only accounts using the `sprintflow.test` domain 
 | Ethan Parker | Developer | dev@sprintflow.test |
 | Olivia Davis | QA | qa@sprintflow.test |
 
-Local demonstration password documentation is deferred until SF-103, when the user foundation and seeding are implemented.
+Local development-only password for all five demonstration accounts:
+
+```text
+SprintFlow@123
+```
+
+Never enable or use predictable demonstration credentials in production.
 
 ## Planned Application Modules
 

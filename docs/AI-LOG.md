@@ -104,7 +104,7 @@ Record actual development sessions below this section.
   - Updated `docs/AI-LOG.md` to record SF-101 merge status truthfully and added this SF-102 session log.
   - Left `composer.json`, `.env.example`, `docs/REQUIREMENTS.md`, `docs/DATABASE-DESIGN.md`, `docs/UI-DESIGN.md`, and all Laravel application/test/migration files untouched.
 - Files Changed: Created `pint.json`. Modified `AGENTS.md`, `.gitignore`, `README.md`, `docs/README.md`, `docs/PROJECT-PLAN.md`, and `docs/AI-LOG.md`.
-- Manual Review: Pending human review and teammate PR review before marking SF-102 completed.
+- Manual Review: SF-102 was merged into main (commit `3a4e1fd`). Teammate code review status was not separately recorded; no reviewer name or approval is attributed here.
 - Corrections or Rejected Changes: Initially added `/database/*.sqlite*` rules to root `.gitignore`, then removed them after confirming `database/.gitignore` already contains `*.sqlite*`. Inside the command sandbox, `php vendor/bin/pint --test` could not write to `AppData\Local\Temp` and `php artisan test` reported `vendor/autoload.php` unreadable via PHP `is_readable()`; both commands were re-run directly outside the sandbox and passed cleanly.
 - Testing Results:
   - `php vendor/bin/pint --test`: Passed (`{"tool":"pint","result":"passed"}`, exit code 0)
@@ -112,4 +112,35 @@ Record actual development sessions below this section.
   - `npm run build`: Passed (`vite v6.4.6`, 63 modules transformed, built in `752ms`, exit code 0)
   - `git check-ignore -v`: Confirmed `.env`, `.env.backup`, `.env.production`, `.env.local`, `.env.testing`, `.env.staging`, `vendor`, `node_modules`, `public/build`, `public/hot`, `public/storage`, `database/test.sqlite`, `database/test.sqlite-journal`, `.DS_Store`, `Thumbs.db`, and `.phpunit.result.cache` are ignored; confirmed `.env.example` is NOT ignored (exit code 1).
   - Dash check (`[\u2013\u2014]`): No em dash or en dash found in `AGENTS.md`, `README.md`, `pint.json`, `.env.example`, `.gitignore`, or any file in `docs/`.
+- Status: Merged into main ([x]); teammate review record not separately logged
+
+### 2026-12-31: Ticket SF-103
+
+- Contributor: mrsieve
+- Ticket: SF-103
+- AI Tool: Google Antigravity CLI
+- AI Model: Gemini Helium (High)
+- Goal: Implement Database and User Foundation (UserRole Enum, additive users migration with role index, avatar, and is_active, User model updates with mass-assignment protection, UserFactory role/state helpers, environment-restricted idempotent DemoDataSeeder for five demo accounts, isolated SQLite test verification, automated tests, and documentation updates).
+- Prompt: Approved plan to implement SF-103 only: record SF-102 as merged into main without fabricating approvals; keep SF-103 as Ready for Review; create a new additive migration preserving existing migrations and records; add an index on users.role and use QA as display label; exclude role and is_active from User::$fillable; use explicit trusted assignments and secure password hashing in DemoDataSeeder restricted to local and testing environments; prevent duplicates and never overwrite existing records; run tests on isolated SQLite first, then verify sprintflow database and run non-destructive migrate and db:seed; run php artisan test, php vendor/bin/pint --test, and npm run build; update README.md, PROJECT-PLAN.md, and AI-LOG.md; do not change branch, commit, push, or start SF-104.
+- AI Actions:
+  - Created `app/Enums/UserRole.php` with all five backed string cases (`admin`, `project_manager`, `product_owner`, `developer`, `qa`), `label()` (`Admin`, `Project Manager`, `Product Owner`, `Developer`, `QA`), and `values()`.
+  - Created additive migration `database/migrations/2026_12_31_000001_add_profile_fields_to_users_table.php` adding `role` (VARCHAR 50, default `developer`, indexed), `avatar` (VARCHAR 255, nullable), and `is_active` (BOOLEAN, default `true`), preserving all existing migrations.
+  - Updated `app/Models/User.php`: kept `role` and `is_active` out of `$fillable` (allowing `name`, `email`, `password`, `avatar`), added `$attributes` defaults, cast `role` to `UserRole::class` and `is_active` to `boolean`, and added `hasRole()`, `scopeActive()`, and `scopeWithRole()`.
+  - Updated `database/factories/UserFactory.php` with `role`, `avatar`, and `is_active` defaults plus `inactive()`, `role()`, `admin()`, `projectManager()`, `productOwner()`, `developer()`, and `qa()` states.
+  - Created `database/seeders/DemoDataSeeder.php` restricted to `local` and `testing` environments, seeding the five `sprintflow.test` demo accounts with bcrypt-hashed local password, using `firstOrNew` so existing records are never duplicated or overwritten, and explicit `forceFill()` assignments.
+  - Updated `database/seeders/DatabaseSeeder.php` to remove the default `test@example.com` user and invoke `DemoDataSeeder`.
+  - Created `tests/Unit/UserRoleTest.php` and `tests/Feature/UserFoundationTest.php` covering isolated SQLite `:memory:` DB verification, schema/index checks, defaults/casts, password hashing and hidden attributes, unique email enforcement, mass-assignment protection, factory states, role scopes/helpers, demo account seeding, idempotency/non-overwrite behavior, and production guard.
+  - Verified the local database target was `sprintflow` (`env=local`, `connection=mysql`), ran non-destructive `php artisan migrate` (batch 2), ran `php artisan db:seed` twice, and verified all five accounts, roles, active status, verified timestamps, role index, and bcrypt hashes.
+  - Updated `README.md` with local development-only demo account details, updated `docs/PROJECT-PLAN.md` (SF-102 marked `[x]` with commit `3a4e1fd` and preserved review record, SF-103 marked `[R]`, Task 1 progress `2/10`, overall `2/40`), and updated `docs/AI-LOG.md`.
+- Files Changed: Created `app/Enums/UserRole.php`, `database/migrations/2026_12_31_000001_add_profile_fields_to_users_table.php`, `database/seeders/DemoDataSeeder.php`, `tests/Unit/UserRoleTest.php`, and `tests/Feature/UserFoundationTest.php`. Modified `app/Models/User.php`, `database/factories/UserFactory.php`, `database/seeders/DatabaseSeeder.php`, `README.md`, `docs/PROJECT-PLAN.md`, and `docs/AI-LOG.md`.
+- Manual Review: Pending human review and teammate PR review before marking SF-103 completed.
+- Corrections or Rejected Changes: In `UserFoundationTest::test_demo_data_seeder_skips_production_environment`, calling `$this->seed(DemoDataSeeder::class)` triggered Laravel's `db:seed` production confirmation prompt before reaching `DemoDataSeeder::run()`; updated the test to invoke `$this->app->make(DemoDataSeeder::class)->run()` directly to verify the seeder's own guard. In the command sandbox, `php artisan test`, `php vendor/bin/pint --test`, and `php artisan tinker` hit sandbox filesystem restrictions (`vendor/autoload.php`, `AppData\Local\Temp`, `AppData\Roaming\PsySH`) and were executed outside the sandbox instead.
+- Testing Results:
+  - `npm run build`: Passed (`vite v6.4.6`, 63 modules transformed, built in `756ms`)
+  - `php artisan test`: Passed (`14 passed (91 assertions)`, `0.65s`, isolated SQLite `:memory:`)
+  - `php vendor/bin/pint --test`: Passed (`{"tool":"pint","result":"passed"}`)
+  - `php artisan migrate`: Ran `2026_12_31_000001_add_profile_fields_to_users_table` cleanly in batch `[2]` (`20.40ms DONE`)
+  - `php artisan db:seed` (executed twice): Seeded 5 accounts on first run (`245 ms`) and skipped existing records on second run (`219 ms`)
+  - `php artisan migrate:status`: Confirmed all 4 migrations `[Ran]` (batches `[1]` and `[2]`)
+  - Local `sprintflow` DB verification: `count=5`, `has_role_index=yes`, all 5 demo accounts (`admin@sprintflow.test`, `pm@sprintflow.test`, `po@sprintflow.test`, `dev@sprintflow.test`, `qa@sprintflow.test`) present with expected roles (`admin`, `project_manager`, `product_owner`, `developer`, `qa`), `is_active=true`, verified timestamps, bcrypt prefix (`$2y$`), and verified hash check.
 - Status: Ready for Review (`[R]`)
