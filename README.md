@@ -2,7 +2,7 @@
 
 SprintFlow is an Agile project management web application built with Laravel. It is designed to help development teams organize projects, manage backlogs, run Kanban boards, plan sprints, track bugs, monitor attention warnings, and log working time.
 
-> Current status: Foundation stage (Laravel 12 setup, project configuration, database and user foundation, and session authentication). Additional application modules listed below are planned according to `docs/PROJECT-PLAN.md` and are not yet implemented.
+> Current status: Foundation stage (Laravel 12 setup, project configuration, database and user foundation, session authentication, and roles/permissions with project and membership foundation). Additional application modules listed below are planned according to `docs/PROJECT-PLAN.md` and are not yet implemented.
 
 ## Technology Stack
 
