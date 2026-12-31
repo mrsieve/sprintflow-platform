@@ -2,7 +2,7 @@
 
 SprintFlow is an Agile project management web application built with Laravel. It is designed to help development teams organize projects, manage backlogs, run Kanban boards, plan sprints, track bugs, monitor attention warnings, and log working time.
 
-> Current status: Foundation stage (Laravel 12 setup, project configuration, database and user foundation). Authentication UI and application modules listed below are planned according to `docs/PROJECT-PLAN.md` and are not yet implemented.
+> Current status: Foundation stage (Laravel 12 setup, project configuration, database and user foundation, and session authentication). Additional application modules listed below are planned according to `docs/PROJECT-PLAN.md` and are not yet implemented.
 
 ## Technology Stack
 
@@ -94,7 +94,7 @@ npm run build
 
 ## Demonstration Accounts (Development Only)
 
-The following five development-only accounts using the `sprintflow.test` domain are seeded by `DemoDataSeeder` when running `php artisan db:seed` in `local` or `testing` environments. `DemoDataSeeder` skips seeding in production and does not overwrite existing user records. Authentication routes and the login UI are scheduled for SF-104.
+The following five development-only accounts using the `sprintflow.test` domain are seeded by `DemoDataSeeder` when running `php artisan db:seed` in `local` or `testing` environments. `DemoDataSeeder` skips seeding in production and does not overwrite existing user records. Local-only demo account helper hints on the login page are hidden outside the `local` environment.
 
 | Name | Role | Email |
 |------|------|-------|
