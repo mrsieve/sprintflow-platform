@@ -14,12 +14,12 @@
 
 | Task | Description | Progress |
 |------|-------------|----------|
-| Task 1 | Foundation and Project Management | 3/10 |
+| Task 1 | Foundation and Project Management | 4/10 |
 | Task 2 | Backlog and Kanban Board | 0/10 |
 | Task 3 | Sprint and Bug Management | 0/10 |
 | Task 4 | Extensions and Final Delivery | 0/10 |
 
-Overall Progress: 3/40
+Overall Progress: 4/40
 
 ## 3. Ticket Status
 
@@ -94,7 +94,10 @@ Acceptance Criteria:
 - Demonstration accounts can be seeded.
 - Passwords are securely hashed.
 
-## [R] SF-104: Authentication
+## [x] SF-104: Authentication
+
+- Merged into main (commit `93facf9`).
+- Teammate review status is preserved as originally recorded (no separate reviewer name or approval logged).
 
 - Implement login and logout.
 - Implement remember me.
@@ -110,7 +113,7 @@ Acceptance Criteria:
 - Users can log out securely.
 - Protected routes require authentication.
 
-## [ ] SF-105: Roles and Permissions
+## [R] SF-105: Roles and Permissions
 
 - Create project and membership database foundation.
 - Implement Laravel Policies.

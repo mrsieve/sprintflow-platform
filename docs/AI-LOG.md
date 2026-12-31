@@ -165,7 +165,7 @@ Record actual development sessions below this section.
   - Updated `tests/Feature/ExampleTest.php` for root redirect behavior and created `tests/Feature/AuthenticationTest.php` covering isolated SQLite `:memory:`, redirects, login UI restrictions, valid login with session regeneration and email normalization, all five demo accounts login/logout, invalid/unknown credentials, inactive user with valid and wrong passwords, active-session deactivation, validation errors, remember me cookie/token, rate limiting, logout session/token regeneration, and local-only demo panel visibility.
   - Updated `docs/PROJECT-PLAN.md` (SF-103 `[x]` with merge commit `32ffc59`, SF-104 `[R]`, Task 1 `3/10`, overall `3/40`), `README.md`, and `docs/AI-LOG.md`.
 - Files Changed: Created `app/Http/Requests/Auth/LoginRequest.php`, `app/Http/Controllers/Auth/AuthenticatedSessionController.php`, `app/Http/Middleware/EnsureUserIsActive.php`, `resources/views/layouts/guest.blade.php`, `resources/views/auth/login.blade.php`, `resources/views/dashboard/index.blade.php`, and `tests/Feature/AuthenticationTest.php`. Modified `bootstrap/app.php`, `routes/web.php`, `resources/css/app.css`, `resources/js/app.js`, `tests/Feature/ExampleTest.php`, `README.md`, `docs/PROJECT-PLAN.md`, and `docs/AI-LOG.md`.
-- Manual Review: Pending human review, manual browser verification, and teammate PR review before marking SF-104 completed.
+- Manual Review: SF-104 was merged into main (commit `93facf9`). Teammate code review status was not separately recorded; no reviewer name or approval is attributed here.
 - Corrections or Rejected Changes: On the first test run, `AuthenticationTest::test_inactive_user_with_valid_password_cannot_login` failed because `UserFactory` seeds a random `remember_token` by default; updated the test setup to pass `'remember_token' => null` so the assertion accurately verifies no remember token is generated on rejected login. In the command sandbox, `php artisan test`, `php vendor/bin/pint --test`, and `php artisan route:list` hit Windows sandbox filesystem restrictions (`vendor/autoload.php` and `AppData\Local\Temp`) and were executed directly outside the sandbox instead.
 - Testing Results:
   - `npm run build`: Passed (`vite v6.4.6`, 2300 modules transformed, built in `2.71s`)
@@ -173,4 +173,37 @@ Record actual development sessions below this section.
   - `php artisan test`: Passed (`32 passed (258 assertions)`, `1.02s`, isolated SQLite `:memory:`)
   - `php vendor/bin/pint --test`: Passed (`{"tool":"pint","result":"passed"}`)
   - Local `sprintflow` DB non-destructive check: Verified existing 5 demo accounts remain intact without running migrations or seeders.
+- Status: Merged into main ([x]); teammate review record not separately logged
+
+### 2026-12-31: Ticket SF-105
+
+- Contributor: mrsieve
+- Ticket: SF-105
+- AI Tool: Google Antigravity CLI
+- AI Model: Gemini Helium (High)
+- Goal: Implement SF-105 Roles and Permissions (project/membership database foundation, project enums, models, factories, Laravel Policies, Gates, role middleware, privilege-escalation and inactive-user guards, and isolated SQLite authorization tests) while preserving existing authentication, UI, and demo records.
+- Prompt: Approved SF-105 plan with confirmed decisions: Admin-only project deletion (including Draft); PO access by `product_owner_id` or membership; PM view access for managed/created/member projects and management access only when `manager_id` matches (no global admin privileges); Admin-only global user listing (scoped member picker deferred to SF-109); preserve mass-assignment protections, auth, UI, and 5 existing demo accounts; create only `projects` and `project_members` migrations per DATABASE-DESIGN.md; run isolated SQLite tests first, then verify local `sprintflow` and run non-destructive `php artisan migrate`; mark SF-104 merged (`93facf9`), Task 1 `4/10`, overall `4/40`, SF-105 `[R]`; run `php artisan test`, `php vendor/bin/pint --test`, and `npm run build`; no em/en dashes, no branch changes, no commit/push, no SF-106.
+- AI Actions:
+  - Verified SF-104 merge commit `93facf9` is merged into `main` and active branch is `task-1`.
+  - Created backed PHP enums `app/Enums/ProjectProfile.php`, `app/Enums/ProjectStatus.php`, and `app/Enums/ProjectCriticality.php` matching `DATABASE-DESIGN.md`.
+  - Created additive migrations `database/migrations/2026_12_31_000002_create_projects_table.php` and `database/migrations/2026_12_31_000003_create_project_members_table.php` with required foreign keys, unique constraints, and indexes (no duplicate FK indexes).
+  - Created `app/Models/Project.php` (guarded `status`, `activated_at`, `next_item_number`, `created_by`; casts; relationships; `isDraft`, `isActive`, `supportsSprints`, `isManagedBy`, eager-load-aware `hasMember`, and `scopeAccessibleBy`) and `app/Models/ProjectMember.php` (guarded `added_by`; relationships).
+  - Updated `app/Models/User.php` with project/membership relationships and role convenience helpers (`hasAnyRole`, `isAdmin`, `isProjectManager`, `isProductOwner`, `isDeveloper`, `isQA`), preserving all existing SF-103/SF-104 behavior and mass-assignment guards.
+  - Created `database/factories/ProjectFactory.php` and `database/factories/ProjectMemberFactory.php` for isolated tests and future seeders.
+  - Created `app/Policies/ProjectPolicy.php`, `app/Policies/ProjectMemberPolicy.php`, and `app/Policies/UserPolicy.php` enforcing five-role access, project membership restrictions, Lite sprint blocks (even for Admin), Draft-only activation, and Admin self-demotion/self-deactivation/self-deletion protection.
+  - Created `app/Http/Middleware/EnsureUserHasRole.php` and registered the `role` alias in `bootstrap/app.php`.
+  - Updated `app/Providers/AppServiceProvider.php` with fail-closed `Gate::before` for inactive users (no blind Admin bypass), explicit policy registrations, and application gates (`access-admin`, `manage-users`, `create-projects`, `manage-projects`, `manage-sprints`, `view-attention-feed`, `view-time-tracking`, `view-members`).
+  - Added `tests/Unit/ProjectEnumsTest.php`, `tests/Feature/ProjectFoundationTest.php`, and `tests/Feature/AuthorizationTest.php`.
+  - Ran isolated SQLite tests, Pint, and Vite build; verified local `sprintflow` DB target (`env=local`, `conn=mysql`, `users=5`); ran non-destructive `php artisan migrate` (batch 3) and confirmed all 5 demo accounts remained intact and required indexes/constraints exist.
+  - Updated `docs/PROJECT-PLAN.md` (SF-104 `[x]` with `93facf9`, SF-105 `[R]`, Task 1 `4/10`, overall `4/40`), `README.md`, and `docs/AI-LOG.md`.
+- Files Changed: Created `app/Enums/ProjectProfile.php`, `app/Enums/ProjectStatus.php`, `app/Enums/ProjectCriticality.php`, `database/migrations/2026_12_31_000002_create_projects_table.php`, `database/migrations/2026_12_31_000003_create_project_members_table.php`, `app/Models/Project.php`, `app/Models/ProjectMember.php`, `database/factories/ProjectFactory.php`, `database/factories/ProjectMemberFactory.php`, `app/Policies/ProjectPolicy.php`, `app/Policies/ProjectMemberPolicy.php`, `app/Policies/UserPolicy.php`, `app/Http/Middleware/EnsureUserHasRole.php`, `tests/Unit/ProjectEnumsTest.php`, `tests/Feature/ProjectFoundationTest.php`, and `tests/Feature/AuthorizationTest.php`. Modified `app/Models/User.php`, `app/Providers/AppServiceProvider.php`, `bootstrap/app.php`, `README.md`, `docs/PROJECT-PLAN.md`, and `docs/AI-LOG.md`.
+- Manual Review: Pending human review and teammate PR review before marking SF-105 completed.
+- Corrections or Rejected Changes: In `database/factories/ProjectFactory.php`, changed `created_by` to a closure referencing `$attributes['manager_id']` so both default fields share one manager record instead of creating two users. In `tests/Feature/AuthorizationTest.php`, added the `web` middleware group to the test-only HTTP routes so `EnsureUserIsActive` has session access when logging out an inactive user. Inside the Windows command sandbox, `php artisan test`, `php vendor/bin/pint --test`, `php artisan migrate`, and `php artisan tinker` hit sandbox filesystem restrictions (`vendor/autoload.php`, `AppData\Local\Temp`) and were executed outside the sandbox instead.
+- Testing Results:
+  - `npm run build`: Passed (`vite v6.4.6`, 2300 modules transformed, built in `2.92s`)
+  - `php artisan test`: Passed (`52 passed (641 assertions)`, `1.51s`, isolated SQLite `:memory:`)
+  - `php vendor/bin/pint --test`: Passed (`{"tool":"pint","result":"passed"}`)
+  - `php artisan migrate`: Ran `2026_12_31_000002_create_projects_table` (`104.23ms DONE`) and `2026_12_31_000003_create_project_members_table` (`84.27ms DONE`) in batch `[3]`
+  - `php artisan migrate:status`: Confirmed all 6 migrations `[Ran]` (batches `[1]`, `[2]`, and `[3]`)
+  - Local `sprintflow` DB post-check: `users=5`, `projects=0`, `members=0`, all 5 demo accounts (`admin@sprintflow.test`, `pm@sprintflow.test`, `po@sprintflow.test`, `dev@sprintflow.test`, `qa@sprintflow.test`) preserved, `proj_key_unique=yes`, `proj_status_idx=yes`, `proj_profile_idx=yes`, `pm_unique=yes`.
 - Status: Ready for Review (`[R]`)
