@@ -1,66 +1,145 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# SprintFlow
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+SprintFlow is an Agile project management web application built with Laravel. It is designed to help development teams organize projects, manage backlogs, run Kanban boards, plan sprints, track bugs, monitor attention warnings, and log working time.
 
-## About Laravel
+> Current status: Foundation stage (Laravel 12 setup and project configuration). Application modules listed below are planned according to `docs/PROJECT-PLAN.md` and are not yet implemented.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Technology Stack
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+### Backend
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- Laravel 12 (`laravel/framework: ^12.0`)
+- PHP 8.2+
+- MySQL / MariaDB (`utf8mb4` / `utf8mb4_unicode_ci`)
+- Laravel Eloquent ORM
+- Laravel Policies, Form Requests, and Notifications
+- PHP Enums, Factories, and Seeders
 
-## Learning Laravel
+### Frontend
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+- Laravel Blade
+- Tailwind CSS v4 (`@tailwindcss/vite`)
+- Alpine.js
+- Lucide Icons
+- SortableJS
+- Vite
+- Inter Font (`@fontsource/inter`)
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+## Prerequisites
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+- PHP 8.2 or newer (with standard Laravel extensions enabled)
+- Composer
+- Node.js and npm
+- MySQL or MariaDB (for local development database `sprintflow`)
 
-## Laravel Sponsors
+Before running migrations, create an empty `sprintflow` database (`utf8mb4` / `utf8mb4_unicode_ci`) and set matching `DB_*` values in `.env`.
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+## Installation
 
-### Premium Partners
+Install and run the project locally using five commands:
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
+1. Install PHP and JavaScript dependencies:
 
-## Contributing
+```bash
+composer install && npm install
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+2. Create the environment file and generate the application key:
 
-## Code of Conduct
+```bash
+cp .env.example .env && php artisan key:generate
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+3. Run database migrations (configure `DB_*` in `.env` first):
 
-## Security Vulnerabilities
+```bash
+php artisan migrate
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+4. Build frontend assets:
 
-## License
+```bash
+npm run build
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+5. Start the local development server:
+
+```bash
+php artisan serve
+```
+
+> Note: When using MariaDB 10.4 with Laravel's `mysql` driver, `php artisan db:show` may fail due to a missing `performance_schema.session_status` table. Normal migrations and application queries work as expected.
+
+## Development Commands
+
+Run automated tests (uses an isolated SQLite `:memory:` database configured in `phpunit.xml`):
+
+```bash
+php artisan test
+```
+
+Check or fix PHP code formatting using Laravel Pint (`pint.json`, `laravel` preset):
+
+```bash
+php vendor/bin/pint --test
+php vendor/bin/pint
+```
+
+Run the Vite development server or compile production assets:
+
+```bash
+npm run dev
+npm run build
+```
+
+## Planned Demonstration Accounts
+
+The following five development-only accounts using the `sprintflow.test` domain are planned in `docs/DATABASE-DESIGN.md`. Authentication and database seeding are scheduled for upcoming tickets (SF-103 and SF-104); these accounts are not yet seeded in the current codebase.
+
+| Name | Role | Email |
+|------|------|-------|
+| Alex Morgan | Admin | admin@sprintflow.test |
+| Daniel Wilson | Project Manager | pm@sprintflow.test |
+| Sophia Carter | Product Owner | po@sprintflow.test |
+| Ethan Parker | Developer | dev@sprintflow.test |
+| Olivia Davis | QA | qa@sprintflow.test |
+
+Local demonstration password documentation is deferred until SF-103, when the user foundation and seeding are implemented.
+
+## Planned Application Modules
+
+The following modules are specified in `docs/REQUIREMENTS.md` and `docs/PROJECT-PLAN.md` and will be built progressively across Tasks 1 through 4:
+
+- Dashboard
+- Projects (including Formal, Standard, and Lite profile recommendations)
+- Backlog
+- Board (Kanban with WIP limits, status history, card age, and blocked items)
+- Sprints (hidden for Lite projects)
+- Bug Reports (severity routing and Laravel database notifications)
+- Attention Feed
+- Time Tracking
+- Members
+- Settings
+
+## Documentation
+
+- [Agent Instructions](AGENTS.md)
+- [Requirements](docs/REQUIREMENTS.md)
+- [Database Design](docs/DATABASE-DESIGN.md)
+- [UI Design](docs/UI-DESIGN.md)
+- [Project Plan](docs/PROJECT-PLAN.md)
+- [AI Development Log](docs/AI-LOG.md)
+- [Documentation Index](docs/README.md)
+
+## Git Workflow
+
+Development uses one branch per task with individual commits per ticket:
+
+- `task-1`: SF-102 through SF-110
+- `task-2`: SF-201 through SF-210
+- `task-3`: SF-301 through SF-310
+- `task-4`: SF-401 through SF-410
+
+Note: SF-101 was implemented, manually tested, and merged into `main` prior to this task-branch workflow update.
+
+Every commit message starts with the ticket ID (for example, `SF-102 docs: configure project documentation`). Direct pushes to `main` are not permitted, and every pull request requires teammate review before merging into `main`.

@@ -250,16 +250,17 @@ independently verify the tests.
 
 ## 11. Git Workflow
 
-Use a separate branch for each ticket.
+Use one branch per task:
 
-Branch examples:
+- task-1: SF-102 through SF-110
+- task-2: SF-201 through SF-210
+- task-3: SF-301 through SF-310
+- task-4: SF-401 through SF-410
 
-- sf-101
-- sf-102
-- sf-103
-- sf-201
-- sf-301
-- sf-401
+Note: SF-101 was implemented, manually tested, and merged
+into main prior to this task-branch workflow update.
+
+Keep individual commits for each ticket on the task branch.
 
 Commit messages must begin with the ticket ID.
 
@@ -288,7 +289,8 @@ This includes:
 
 Never push directly to main.
 
-Every pull request requires a teammate review before merging.
+Every pull request requires a teammate review before merging
+into main.
 
 ## 12. Documentation Rules
 
