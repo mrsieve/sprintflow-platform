@@ -14,12 +14,12 @@
 
 | Task | Description | Progress |
 |------|-------------|----------|
-| Task 1 | Foundation and Project Management | 0/10 |
+| Task 1 | Foundation and Project Management | 1/10 |
 | Task 2 | Backlog and Kanban Board | 0/10 |
 | Task 3 | Sprint and Bug Management | 0/10 |
 | Task 4 | Extensions and Final Delivery | 0/10 |
 
-Overall Progress: 0/40
+Overall Progress: 1/40
 
 ## 3. Ticket Status
 
@@ -39,7 +39,10 @@ Follow ticket dependencies and actual development progress.
 
 Total Tickets: 10
 
-## [R] SF-101: Laravel Project Setup
+## [x] SF-101: Laravel Project Setup
+
+- Implemented, manually tested, and merged into main (commit `53ef0fa`).
+- Teammate review status is preserved as originally recorded (no separate reviewer name or approval logged).
 
 - Initialize the Laravel application.
 - Preserve existing documentation and Git history.
@@ -55,7 +58,7 @@ Acceptance Criteria:
 - Frontend assets compile.
 - Existing documentation is preserved.
 
-## [ ] SF-102: Project Configuration
+## [R] SF-102: Project Configuration
 
 - Review project documentation.
 - Configure coding standards.
@@ -683,6 +686,8 @@ Development may progress ahead of these checkpoints.
 
 - Maintain a GitHub Projects or Trello board.
 - Include acceptance criteria for each ticket.
+- Use one branch per task (`task-1` for SF-102 through SF-110, `task-2` for SF-201 through SF-210, `task-3` for SF-301 through SF-310, `task-4` for SF-401 through SF-410).
+- Keep individual commits for each ticket, prefixed with the ticket ID.
 - Use individual GitHub accounts.
 - Rotate team responsibilities weekly.
 - Conduct short weekly retrospectives.
