@@ -125,13 +125,13 @@ class ProjectService
             ->withCount('memberships');
 
         if ($filters['search'] !== '') {
-            $escaped = addcslashes(mb_strtolower($filters['search']), '%_\\');
+            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($filters['search']));
             $pattern = "%{$escaped}%";
 
             $query->where(function (Builder $searchQuery) use ($pattern): void {
-                $searchQuery->whereRaw('LOWER(`key`) LIKE ?', [$pattern])
-                    ->orWhereRaw('LOWER(name) LIKE ?', [$pattern])
-                    ->orWhereRaw('LOWER(objective) LIKE ?', [$pattern]);
+                $searchQuery->whereRaw("LOWER(`key`) LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("LOWER(objective) LIKE ? ESCAPE '!'", [$pattern]);
             });
         }
 
@@ -312,10 +312,26 @@ class ProjectService
         $hasValidEnums = $project->criticality instanceof ProjectCriticality
             && $project->suggested_profile instanceof ProjectProfile
             && $project->profile instanceof ProjectProfile;
-        $isOverridden = $hasValidEnums && $project->profile !== $project->suggested_profile;
+        $evaluatedProfile = $hasValidEnums
+            ? $this->profileService->evaluateProject($project)['profile']
+            : null;
+        $hasSuggestionDrift = $hasValidEnums && $project->suggested_profile !== $evaluatedProfile;
+        $isOverridden = $hasValidEnums && $project->profile !== $evaluatedProfile;
         $hasValidOverrideReason = ! $isOverridden
             || trim((string) $project->profile_override_reason) !== '';
-        $hasValidProfile = $hasValidEnums && $hasValidOverrideReason;
+        $hasValidProfile = $hasValidEnums && ! $hasSuggestionDrift && $hasValidOverrideReason;
+
+        if (! $hasValidEnums) {
+            $profileMessage = 'Project criticality, suggested profile, and selected profile must be valid.';
+        } elseif ($hasSuggestionDrift) {
+            $profileMessage = "Recommended profile is {$evaluatedProfile->label()} based on current project attributes, but saved suggestion is {$project->suggested_profile->label()}. Review and save the project profile before activation.";
+        } elseif (! $hasValidOverrideReason) {
+            $profileMessage = "An override reason is required when the selected {$project->profile->label()} profile differs from the recommended {$evaluatedProfile->label()} profile.";
+        } elseif ($isOverridden) {
+            $profileMessage = "{$project->profile->label()} profile (override reason recorded; recommended: {$evaluatedProfile->label()}).";
+        } else {
+            $profileMessage = "{$project->profile->label()} profile (matches recommendation).";
+        }
 
         $checks = [
             [
@@ -364,13 +380,7 @@ class ProjectService
                 'key' => 'has_valid_profile',
                 'label' => 'Valid project profile configuration',
                 'passed' => $hasValidProfile,
-                'message' => $hasValidProfile
-                    ? ($isOverridden
-                        ? "{$project->profile->label()} profile (override reason recorded)."
-                        : "{$project->profile->label()} profile.")
-                    : (! $hasValidEnums
-                        ? 'Project criticality, suggested profile, and selected profile must be valid.'
-                        : 'An override reason is required when the selected profile differs from the suggested profile.'),
+                'message' => $profileMessage,
             ],
         ];
 

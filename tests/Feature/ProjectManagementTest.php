@@ -699,4 +699,101 @@ class ProjectManagementTest extends TestCase
         $this->assertSame(0, $afterDelete->viewData('stats')['total_projects']);
         $this->assertSame(0, $afterDelete->viewData('stats')['draft_projects']);
     }
+
+    public function test_literal_search_escapes_percent_underscore_and_escape_character(): void
+    {
+        $dev = User::factory()->developer()->create();
+
+        $percentProject = Project::factory()->standard()->active()->create([
+            'key' => 'PCT',
+            'name' => '100% Migration',
+            'objective' => 'Complete cutover',
+        ]);
+        $underscoreProject = Project::factory()->standard()->active()->create([
+            'key' => 'USC',
+            'name' => 'API_V2 Rollout',
+            'objective' => 'Launch updated endpoints',
+        ]);
+        $bangProject = Project::factory()->standard()->active()->create([
+            'key' => 'BNG',
+            'name' => 'Alert! Ready',
+            'objective' => 'Escaped symbol test',
+        ]);
+        $plainProject = Project::factory()->standard()->active()->create([
+            'key' => 'PLN',
+            'name' => 'Plain Workspace',
+            'objective' => 'No special characters here',
+        ]);
+        $unauthorizedPercent = Project::factory()->standard()->active()->create([
+            'key' => 'SEC',
+            'name' => 'Secret 100% Vault',
+            'objective' => 'Unauthorized',
+        ]);
+
+        foreach ([$percentProject, $underscoreProject, $bangProject, $plainProject] as $assigned) {
+            ProjectMember::factory()->create(['project_id' => $assigned->id, 'user_id' => $dev->id]);
+        }
+
+        // Literal % must only match 100% Migration and never leak unauthorized projects.
+        $percentResponse = $this->actingAs($dev)->get(route('projects.index', ['search' => '%']));
+        $percentResponse->assertOk()->assertDontSee($unauthorizedPercent->name);
+        $this->assertSame(['100% Migration'], $percentResponse->viewData('projects')->pluck('name')->all());
+
+        // Literal _ must only match API_V2 Rollout.
+        $underscoreResponse = $this->actingAs($dev)->get(route('projects.index', ['search' => '_']));
+        $underscoreResponse->assertOk()->assertDontSee($unauthorizedPercent->name);
+        $this->assertSame(['API_V2 Rollout'], $underscoreResponse->viewData('projects')->pluck('name')->all());
+
+        // Literal escape character ! must only match Alert! Ready.
+        $bangResponse = $this->actingAs($dev)->get(route('projects.index', ['search' => '!']));
+        $bangResponse->assertOk()->assertDontSee($unauthorizedPercent->name);
+        $this->assertSame(['Alert! Ready'], $bangResponse->viewData('projects')->pluck('name')->all());
+
+        // Combined !% must match nothing.
+        $combinedResponse = $this->actingAs($dev)->get(route('projects.index', ['search' => '!%']));
+        $combinedResponse->assertOk()->assertSee('No matching projects');
+        $this->assertSame([], $combinedResponse->viewData('projects')->pluck('name')->all());
+    }
+
+    public function test_update_validation_rejects_inactive_or_wrong_role_manager_and_product_owner(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $pm = User::factory()->projectManager()->create();
+        $inactivePm = User::factory()->projectManager()->inactive()->create();
+        $dev = User::factory()->developer()->create();
+        $inactivePo = User::factory()->productOwner()->inactive()->create();
+
+        $project = Project::factory()->standard()->create([
+            'key' => 'UPDV',
+            'manager_id' => $pm->id,
+            'created_by' => $admin->id,
+        ]);
+
+        // Inactive manager rejected.
+        $this->actingAs($admin)->put(route('projects.update', $project), [
+            'key' => 'UPDV',
+            'name' => $project->name,
+            'objective' => $project->objective,
+            'manager_id' => $inactivePm->id,
+            'team_size' => 4,
+            'duration_weeks' => 8,
+            'criticality' => ProjectCriticality::Medium->value,
+        ])->assertSessionHasErrors(['manager_id']);
+
+        // Wrong-role manager and inactive PO rejected.
+        $this->actingAs($admin)->put(route('projects.update', $project), [
+            'key' => 'UPDV',
+            'name' => $project->name,
+            'objective' => $project->objective,
+            'manager_id' => $dev->id,
+            'product_owner_id' => $inactivePo->id,
+            'team_size' => 4,
+            'duration_weeks' => 8,
+            'criticality' => ProjectCriticality::Medium->value,
+        ])->assertSessionHasErrors(['manager_id', 'product_owner_id']);
+
+        $project->refresh();
+        $this->assertSame($pm->id, $project->manager_id);
+        $this->assertNull($project->product_owner_id);
+    }
 }
