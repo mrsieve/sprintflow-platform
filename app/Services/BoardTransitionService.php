@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\WorkItemStatus;
+use App\Models\BoardColumn;
 use App\Models\Project;
 use App\Models\StatusHistory;
 use App\Models\User;
@@ -13,6 +14,10 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class BoardTransitionService
 {
+    public function __construct(
+        private readonly BoardService $boardService
+    ) {}
+
     /**
      * Transition or reorder a work item within a project's Kanban board.
      *
@@ -34,7 +39,32 @@ class BoardTransitionService
      *         blocked: int,
      *         total_points: int,
      *         column_points: array<string, int>
-     *     }
+     *     },
+     *     wip: array<string, array{
+     *         status: string,
+     *         name: string,
+     *         limit: int|null,
+     *         count: int,
+     *         state: 'unlimited'|'ok'|'at_limit'|'exceeded',
+     *         is_at_limit: bool,
+     *         is_exceeded: bool,
+     *         overflow: int
+     *     }>,
+     *     exceeded_columns: list<array{
+     *         status: string,
+     *         name: string,
+     *         count: int,
+     *         limit: int,
+     *         overflow: int
+     *     }>,
+     *     wip_warning: array{
+     *         status: string,
+     *         name: string,
+     *         count: int,
+     *         limit: int,
+     *         overflow: int,
+     *         message: string
+     *     }|null
      * }
      *
      * @throws ConflictHttpException
@@ -138,6 +168,9 @@ class BoardTransitionService
                 'reporter:id,name,email,role,avatar',
             ]);
 
+            $summary = $this->computeProjectBoardSummary($lockedProject);
+            $wipPayload = $this->buildWipPayload($lockedProject, $summary, $toStatus, true);
+
             return [
                 'changed' => true,
                 'status_changed' => true,
@@ -147,7 +180,10 @@ class BoardTransitionService
                     $fromStatus->value => $sourcePositions,
                     $toStatus->value => $targetPositions,
                 ],
-                'summary' => $this->computeProjectBoardSummary($lockedProject),
+                'summary' => $summary,
+                'wip' => $wipPayload['wip'],
+                'exceeded_columns' => $wipPayload['exceeded_columns'],
+                'wip_warning' => $wipPayload['wip_warning'],
             ];
         });
     }
@@ -171,7 +207,25 @@ class BoardTransitionService
      *         blocked: int,
      *         total_points: int,
      *         column_points: array<string, int>
-     *     }
+     *     },
+     *     wip: array<string, array{
+     *         status: string,
+     *         name: string,
+     *         limit: int|null,
+     *         count: int,
+     *         state: 'unlimited'|'ok'|'at_limit'|'exceeded',
+     *         is_at_limit: bool,
+     *         is_exceeded: bool,
+     *         overflow: int
+     *     }>,
+     *     exceeded_columns: list<array{
+     *         status: string,
+     *         name: string,
+     *         count: int,
+     *         limit: int,
+     *         overflow: int
+     *     }>,
+     *     wip_warning: null
      * }
      */
     private function handleSameColumnReorder(
@@ -184,6 +238,8 @@ class BoardTransitionService
 
         if ($targetPosition === null) {
             $workItem->setRelation('project', $project);
+            $summary = $this->computeProjectBoardSummary($project);
+            $wipPayload = $this->buildWipPayload($project, $summary, $status, false);
 
             return [
                 'changed' => false,
@@ -193,7 +249,10 @@ class BoardTransitionService
                 'column_positions' => [
                     $status->value => $this->serializePositions($columnItems),
                 ],
-                'summary' => $this->computeProjectBoardSummary($project),
+                'summary' => $summary,
+                'wip' => $wipPayload['wip'],
+                'exceeded_columns' => $wipPayload['exceeded_columns'],
+                'wip_warning' => null,
             ];
         }
 
@@ -214,6 +273,8 @@ class BoardTransitionService
             : $this->serializePositions($columnItems);
 
         $workItem->setRelation('project', $project);
+        $summary = $this->computeProjectBoardSummary($project);
+        $wipPayload = $this->buildWipPayload($project, $summary, $status, false);
 
         return [
             'changed' => $changed,
@@ -223,7 +284,10 @@ class BoardTransitionService
             'column_positions' => [
                 $status->value => $positions,
             ],
-            'summary' => $this->computeProjectBoardSummary($project),
+            'summary' => $summary,
+            'wip' => $wipPayload['wip'],
+            'exceeded_columns' => $wipPayload['exceeded_columns'],
+            'wip_warning' => null,
         ];
     }
 
@@ -284,6 +348,105 @@ class BoardTransitionService
                 'board_position' => (int) $item->board_position,
             ])
             ->all();
+    }
+
+    /**
+     * Evaluate column WIP states from authoritative unfiltered project summary counts.
+     *
+     * @param  array{
+     *     total: int,
+     *     todo: int,
+     *     in_progress: int,
+     *     review: int,
+     *     done: int,
+     *     blocked: int,
+     *     total_points: int,
+     *     column_points: array<string, int>
+     * }  $summary
+     * @return array{
+     *     wip: array<string, array{
+     *         status: string,
+     *         name: string,
+     *         limit: int|null,
+     *         count: int,
+     *         state: 'unlimited'|'ok'|'at_limit'|'exceeded',
+     *         is_at_limit: bool,
+     *         is_exceeded: bool,
+     *         overflow: int
+     *     }>,
+     *     exceeded_columns: list<array{
+     *         status: string,
+     *         name: string,
+     *         count: int,
+     *         limit: int,
+     *         overflow: int
+     *     }>,
+     *     wip_warning: array{
+     *         status: string,
+     *         name: string,
+     *         count: int,
+     *         limit: int,
+     *         overflow: int,
+     *         message: string
+     *     }|null
+     * }
+     */
+    private function buildWipPayload(
+        Project $project,
+        array $summary,
+        WorkItemStatus $toStatus,
+        bool $statusChanged
+    ): array {
+        $columns = BoardColumn::query()
+            ->forProject($project)
+            ->ordered()
+            ->get();
+
+        if ($columns->count() < count(BoardColumn::DEFAULT_COLUMNS)) {
+            $columns = $this->boardService->ensureDefaultColumns($project);
+        }
+
+        $wip = [];
+        $exceededColumns = [];
+        $wipWarning = null;
+
+        foreach ($columns as $column) {
+            $statusKey = $column->status->value;
+            $count = (int) ($summary[$statusKey] ?? 0);
+            $evaluation = $column->wipStatusForCount($count);
+
+            $wip[$statusKey] = array_merge([
+                'status' => $statusKey,
+                'name' => $column->name,
+            ], $evaluation);
+
+            if ($evaluation['is_exceeded'] && $evaluation['limit'] !== null) {
+                $exceededColumns[] = [
+                    'status' => $statusKey,
+                    'name' => $column->name,
+                    'count' => $evaluation['count'],
+                    'limit' => $evaluation['limit'],
+                    'overflow' => $evaluation['overflow'],
+                ];
+
+                if ($statusChanged && $column->status === $toStatus) {
+                    $wipWarning = [
+                        'status' => $statusKey,
+                        'name' => $column->name,
+                        'count' => $evaluation['count'],
+                        'limit' => $evaluation['limit'],
+                        'overflow' => $evaluation['overflow'],
+                        'message' => "{$column->name} exceeds its WIP limit ({$evaluation['count']}/{$evaluation['limit']}).",
+                    ];
+                }
+            }
+        }
+
+        return [
+            'wip' => $wip,
+            'exceeded_columns' => $exceededColumns,
+            'wip_warning' => $wipWarning,
+        ];
     }
 
     /**

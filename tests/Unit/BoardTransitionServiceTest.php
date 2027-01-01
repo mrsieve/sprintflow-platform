@@ -299,4 +299,39 @@ class BoardTransitionServiceTest extends TestCase
             $this->assertTrue(true);
         }
     }
+
+    public function test_transition_allows_exceeding_wip_limit_and_returns_warning_payload(): void
+    {
+        $actor = User::factory()->projectManager()->create();
+        $project = Project::factory()->active()->create();
+        $existing = WorkItem::factory()->forProject($project)->review()->count(3)->create();
+        $incoming = WorkItem::factory()->forProject($project)->inProgress()->create();
+        $service = app(BoardTransitionService::class);
+
+        $result = $service->transition($actor, $project, $incoming, WorkItemStatus::Review, 0);
+
+        $this->assertTrue($result['changed']);
+        $this->assertTrue($result['status_changed']);
+        $this->assertSame(WorkItemStatus::Review, $incoming->fresh()->status);
+        $this->assertSame('exceeded', $result['wip']['review']['state']);
+        $this->assertSame(4, $result['wip']['review']['count']);
+        $this->assertSame(3, $result['wip']['review']['limit']);
+        $this->assertNotNull($result['wip_warning']);
+        $this->assertSame('Review exceeds its WIP limit (4/3).', $result['wip_warning']['message']);
+        $this->assertCount(1, $result['exceeded_columns']);
+        $this->assertDatabaseCount('status_histories', 1);
+
+        // Same-column reorder inside an exceeded column must not emit a new warning or history record.
+        $reorder = $service->transition($actor, $project, $existing->first(), WorkItemStatus::Review, 0);
+        $this->assertNull($reorder['wip_warning']);
+        $this->assertCount(1, $reorder['exceeded_columns']);
+        $this->assertDatabaseCount('status_histories', 1);
+
+        // Moving back out resolves the exceeded state cleanly.
+        $resolved = $service->transition($actor, $project, $incoming->fresh(), WorkItemStatus::Done);
+        $this->assertSame('at_limit', $resolved['wip']['review']['state']);
+        $this->assertNull($resolved['wip_warning']);
+        $this->assertSame([], $resolved['exceeded_columns']);
+        $this->assertDatabaseCount('status_histories', 2);
+    }
 }

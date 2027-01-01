@@ -82,6 +82,131 @@ function updateReopenedBadge(cardItem, reopenedCount) {
     badge.setAttribute('title', `Reopened ${count} ${count === 1 ? 'time' : 'times'}`);
 }
 
+const WIP_WARNING_ICON_SVG = '<svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>';
+
+const WIP_SECTION_CLASSES = {
+    exceeded: 'border-red-300 bg-red-50/40 ring-1 ring-red-200/70',
+    at_limit: 'border-amber-300 bg-amber-50/25',
+    default: 'border-border bg-slate-100/70',
+};
+
+const WIP_HEADER_CLASSES = {
+    exceeded: 'border-red-200 bg-red-50/80',
+    at_limit: 'border-amber-200 bg-amber-50/50',
+    default: 'border-border bg-surface/90',
+};
+
+const WIP_BADGE_CLASSES = {
+    exceeded: 'bg-red-100 text-red-800 ring-red-200',
+    at_limit: 'bg-amber-100 text-amber-800 ring-amber-200',
+    ok: 'bg-slate-100 text-text-secondary ring-slate-200/80',
+    unlimited: 'bg-slate-100/80 text-text-secondary ring-slate-200/70',
+};
+
+function applyColumnWipVisuals(root, status, wipInfo) {
+    if (!wipInfo || typeof wipInfo !== 'object') {
+        return;
+    }
+
+    const sectionEl = root.querySelector(`section[data-column-status="${status}"]`);
+    const accentEl = root.querySelector(`[data-column-accent="${status}"]`);
+    const headerEl = root.querySelector(`[data-column-header="${status}"]`);
+    const badgeEl = root.querySelector(`[data-column-wip-badge="${status}"]`);
+    const noticeEl = root.querySelector(`[data-column-wip-notice="${status}"]`);
+
+    const state = String(wipInfo.state ?? 'unlimited');
+    const count = Number(wipInfo.count ?? 0);
+    const limit = wipInfo.limit === null || wipInfo.limit === undefined ? null : Number(wipInfo.limit);
+    const columnName = String(wipInfo.name ?? status);
+
+    if (sectionEl instanceof HTMLElement) {
+        sectionEl.dataset.wipState = state;
+        sectionEl.dataset.wipLimit = limit === null ? '' : String(limit);
+        const stateClasses = state === 'exceeded'
+            ? WIP_SECTION_CLASSES.exceeded
+            : (state === 'at_limit' ? WIP_SECTION_CLASSES.at_limit : WIP_SECTION_CLASSES.default);
+        sectionEl.className = `flex min-h-[260px] flex-col overflow-hidden rounded-xl border transition-colors duration-150 ${stateClasses}`;
+    }
+
+    if (accentEl instanceof HTMLElement && sectionEl instanceof HTMLElement) {
+        const defaultAccent = sectionEl.dataset.columnDefaultAccent ?? 'bg-slate-400';
+        const accentClass = state === 'exceeded' ? 'bg-danger' : defaultAccent;
+        accentEl.className = `h-1 w-full ${accentClass}`;
+    }
+
+    if (headerEl instanceof HTMLElement) {
+        const headerClasses = state === 'exceeded'
+            ? WIP_HEADER_CLASSES.exceeded
+            : (state === 'at_limit' ? WIP_HEADER_CLASSES.at_limit : WIP_HEADER_CLASSES.default);
+        headerEl.className = `border-b px-3.5 py-3 transition-colors duration-150 ${headerClasses}`;
+    }
+
+    if (badgeEl instanceof HTMLElement) {
+        const badgeClasses = WIP_BADGE_CLASSES[state] ?? WIP_BADGE_CLASSES.unlimited;
+        badgeEl.className = `inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ring-1 ring-inset ${badgeClasses}`;
+
+        let badgeText = 'Unlimited';
+        let badgeAria = `No WIP limit set for ${columnName}`;
+
+        if (state === 'exceeded' && limit !== null) {
+            badgeText = `WIP ${count}/${limit} (Over limit)`;
+            badgeAria = `WIP limit exceeded: ${count} of ${limit} items in ${columnName}`;
+        } else if (state === 'at_limit' && limit !== null) {
+            badgeText = `WIP ${count}/${limit} (At limit)`;
+            badgeAria = `WIP limit reached: ${count} of ${limit} items in ${columnName}`;
+        } else if (state === 'ok' && limit !== null) {
+            badgeText = `WIP ${count}/${limit}`;
+            badgeAria = `WIP count: ${count} of ${limit} items in ${columnName}`;
+        }
+
+        badgeEl.setAttribute('aria-label', badgeAria);
+        badgeEl.textContent = '';
+
+        if (state === 'exceeded') {
+            badgeEl.insertAdjacentHTML('beforeend', WIP_WARNING_ICON_SVG);
+        }
+
+        const labelSpan = document.createElement('span');
+        labelSpan.textContent = badgeText;
+        badgeEl.appendChild(labelSpan);
+    }
+
+    if (noticeEl instanceof HTMLElement) {
+        const showNotice = state === 'exceeded' && limit !== null;
+        noticeEl.classList.toggle('hidden', !showNotice);
+        if (showNotice) {
+            noticeEl.textContent = `WIP limit exceeded (${count}/${limit}). Card movement remains allowed.`;
+        }
+    }
+}
+
+function applyBoardWipBanner(exceededColumns) {
+    const bannerEl = document.querySelector('[data-board-wip-banner]');
+    const textEl = document.querySelector('[data-board-wip-banner-text]');
+
+    if (!(bannerEl instanceof HTMLElement) || !(textEl instanceof HTMLElement)) {
+        return;
+    }
+
+    const list = Array.isArray(exceededColumns) ? exceededColumns : [];
+    if (list.length === 0) {
+        bannerEl.classList.add('hidden');
+        return;
+    }
+
+    const summaryText = list
+        .map((col) => `${String(col?.name ?? col?.status ?? '')} (${Number(col?.count ?? 0)}/${Number(col?.limit ?? 0)})`)
+        .join(', ');
+
+    textEl.textContent = '';
+    const strong = document.createElement('span');
+    strong.className = 'font-semibold';
+    strong.textContent = 'WIP limit exceeded:';
+    textEl.appendChild(strong);
+    textEl.appendChild(document.createTextNode(` ${summaryText}. Card movement remains allowed.`));
+    bannerEl.classList.remove('hidden');
+}
+
 export function initBoardTransitions() {
     const root = document.querySelector('[data-board-drag-root]');
     if (!(root instanceof HTMLElement)) {
@@ -163,12 +288,27 @@ export function initBoardTransitions() {
             const countEl = root.querySelector(`[data-column-count="${status}"]`);
             const pointsEl = root.querySelector(`[data-column-points="${status}"]`);
             const emptyEl = root.querySelector(`[data-column-empty="${status}"]`);
+            const sectionEl = root.querySelector(`section[data-column-status="${status}"]`);
+            const accentEl = root.querySelector(`[data-column-accent="${status}"]`);
+            const headerEl = root.querySelector(`[data-column-header="${status}"]`);
+            const wipBadgeEl = root.querySelector(`[data-column-wip-badge="${status}"]`);
+            const wipNoticeEl = root.querySelector(`[data-column-wip-notice="${status}"]`);
 
             headers.set(status, {
                 countText: countEl instanceof HTMLElement ? countEl.textContent : null,
                 countAria: countEl instanceof HTMLElement ? countEl.getAttribute('aria-label') : null,
                 pointsText: pointsEl instanceof HTMLElement ? pointsEl.textContent : null,
                 emptyHidden: emptyEl instanceof HTMLElement ? emptyEl.classList.contains('hidden') : null,
+                sectionClass: sectionEl instanceof HTMLElement ? sectionEl.className : null,
+                sectionWipState: sectionEl instanceof HTMLElement ? (sectionEl.dataset.wipState ?? null) : null,
+                sectionWipLimit: sectionEl instanceof HTMLElement ? (sectionEl.dataset.wipLimit ?? null) : null,
+                accentClass: accentEl instanceof HTMLElement ? accentEl.className : null,
+                headerClass: headerEl instanceof HTMLElement ? headerEl.className : null,
+                wipBadgeClass: wipBadgeEl instanceof HTMLElement ? wipBadgeEl.className : null,
+                wipBadgeHtml: wipBadgeEl instanceof HTMLElement ? wipBadgeEl.innerHTML : null,
+                wipBadgeAria: wipBadgeEl instanceof HTMLElement ? wipBadgeEl.getAttribute('aria-label') : null,
+                wipNoticeHidden: wipNoticeEl instanceof HTMLElement ? wipNoticeEl.classList.contains('hidden') : null,
+                wipNoticeText: wipNoticeEl instanceof HTMLElement ? wipNoticeEl.textContent : null,
             });
         });
 
@@ -184,7 +324,27 @@ export function initBoardTransitions() {
             }
         });
 
-        return { columns, cardMeta, headers, summaries };
+        const bannerEl = document.querySelector('[data-board-wip-banner]');
+        const bannerTextEl = document.querySelector('[data-board-wip-banner-text]');
+        const wipBanner = {
+            hidden: bannerEl instanceof HTMLElement ? bannerEl.classList.contains('hidden') : null,
+            html: bannerTextEl instanceof HTMLElement ? bannerTextEl.innerHTML : null,
+        };
+
+        const wipModalCounts = {};
+        document.querySelectorAll('[data-wip-modal-count]').forEach((el) => {
+            if (!(el instanceof HTMLElement)) {
+                return;
+            }
+
+            const statusKey = el.dataset.wipModalCount;
+            const numericValue = Number(el.textContent?.trim());
+            if (statusKey && Number.isFinite(numericValue)) {
+                wipModalCounts[statusKey] = numericValue;
+            }
+        });
+
+        return { columns, cardMeta, headers, summaries, wipBanner, wipModalCounts };
     };
 
     const restoreSnapshot = (snapshot) => {
@@ -241,6 +401,52 @@ export function initBoardTransitions() {
             if (emptyEl instanceof HTMLElement && headerState.emptyHidden !== null) {
                 emptyEl.classList.toggle('hidden', headerState.emptyHidden);
             }
+
+            const sectionEl = root.querySelector(`section[data-column-status="${status}"]`);
+            if (sectionEl instanceof HTMLElement) {
+                if (headerState.sectionClass !== null) {
+                    sectionEl.className = headerState.sectionClass;
+                }
+                if (headerState.sectionWipState !== null) {
+                    sectionEl.dataset.wipState = headerState.sectionWipState;
+                }
+                if (headerState.sectionWipLimit !== null) {
+                    sectionEl.dataset.wipLimit = headerState.sectionWipLimit;
+                }
+            }
+
+            const accentEl = root.querySelector(`[data-column-accent="${status}"]`);
+            if (accentEl instanceof HTMLElement && headerState.accentClass !== null) {
+                accentEl.className = headerState.accentClass;
+            }
+
+            const headerEl = root.querySelector(`[data-column-header="${status}"]`);
+            if (headerEl instanceof HTMLElement && headerState.headerClass !== null) {
+                headerEl.className = headerState.headerClass;
+            }
+
+            const wipBadgeEl = root.querySelector(`[data-column-wip-badge="${status}"]`);
+            if (wipBadgeEl instanceof HTMLElement) {
+                if (headerState.wipBadgeClass !== null) {
+                    wipBadgeEl.className = headerState.wipBadgeClass;
+                }
+                if (headerState.wipBadgeHtml !== null) {
+                    wipBadgeEl.innerHTML = headerState.wipBadgeHtml;
+                }
+                if (headerState.wipBadgeAria !== null) {
+                    wipBadgeEl.setAttribute('aria-label', headerState.wipBadgeAria);
+                }
+            }
+
+            const wipNoticeEl = root.querySelector(`[data-column-wip-notice="${status}"]`);
+            if (wipNoticeEl instanceof HTMLElement) {
+                if (headerState.wipNoticeHidden !== null) {
+                    wipNoticeEl.classList.toggle('hidden', headerState.wipNoticeHidden);
+                }
+                if (headerState.wipNoticeText !== null) {
+                    wipNoticeEl.textContent = headerState.wipNoticeText;
+                }
+            }
         });
 
         snapshot.summaries.forEach((value, key) => {
@@ -249,6 +455,23 @@ export function initBoardTransitions() {
                 valueEl.textContent = value;
             }
         });
+
+        if (snapshot.wipBanner) {
+            const bannerEl = document.querySelector('[data-board-wip-banner]');
+            const bannerTextEl = document.querySelector('[data-board-wip-banner-text]');
+            if (bannerEl instanceof HTMLElement && snapshot.wipBanner.hidden !== null) {
+                bannerEl.classList.toggle('hidden', snapshot.wipBanner.hidden);
+            }
+            if (bannerTextEl instanceof HTMLElement && snapshot.wipBanner.html !== null) {
+                bannerTextEl.innerHTML = snapshot.wipBanner.html;
+            }
+        }
+
+        if (snapshot.wipModalCounts && Object.keys(snapshot.wipModalCounts).length > 0) {
+            window.dispatchEvent(new CustomEvent('board-wip-counts-updated', {
+                detail: { summary: snapshot.wipModalCounts },
+            }));
+        }
     };
 
     const setSavingState = (isSaving) => {
@@ -321,6 +544,26 @@ export function initBoardTransitions() {
             }
         }
 
+        const wipByStatus = data?.wip;
+        if (wipByStatus && typeof wipByStatus === 'object') {
+            Object.keys(wipByStatus).forEach((status) => {
+                applyColumnWipVisuals(root, status, wipByStatus[status]);
+            });
+        }
+
+        if (Object.prototype.hasOwnProperty.call(data ?? {}, 'exceeded_columns')) {
+            applyBoardWipBanner(data.exceeded_columns);
+        }
+
+        if (data?.summary || data?.wip) {
+            window.dispatchEvent(new CustomEvent('board-wip-counts-updated', {
+                detail: {
+                    summary: data?.summary,
+                    wip: data?.wip,
+                },
+            }));
+        }
+
         syncEmptyStates();
     };
 
@@ -363,8 +606,9 @@ export function initBoardTransitions() {
 
             applyServerState(data, cardItem);
             const message = data?.message ?? 'Board updated.';
+            const toastType = data?.wip_warning ? 'warning' : 'success';
             announce(message);
-            dispatchToast(message, 'success');
+            dispatchToast(message, toastType);
         } catch {
             restoreSnapshot(snapshot);
             const message = 'Unable to save board move. Previous state has been restored.';
