@@ -15,6 +15,7 @@ use App\Services\NavigationService;
 use App\Services\ProjectMemberService;
 use App\Services\ProjectProfileService;
 use App\Services\ProjectService;
+use App\Services\WorkItemService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -26,6 +27,7 @@ class ProjectController extends Controller
         private readonly ProjectService $projectService,
         private readonly ProjectProfileService $profileService,
         private readonly ProjectMemberService $memberService,
+        private readonly WorkItemService $workItemService,
         private readonly NavigationService $navigationService
     ) {}
 
@@ -141,6 +143,8 @@ class ProjectController extends Controller
             'eligibleUsers' => $canManageMembers
                 ? $this->memberService->eligibleUsersForProject($project)
                 : collect(),
+            'workItemSummary' => $this->workItemService->summaryCountsForProject($project),
+            'recentWorkItems' => $this->workItemService->recentForProject($project, 5),
             'accessibleProjects' => $accessibleProjects,
             'currentProject' => $project,
             'navigationGroups' => $this->navigationService->forUser($user, $project, $accessibleProjects),

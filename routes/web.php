@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectMemberController;
+use App\Http\Controllers\WorkItemController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -36,4 +37,15 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('projects.members.store');
     Route::delete('/projects/{project}/members/{projectMember}', [ProjectMemberController::class, 'destroy'])
         ->name('projects.members.destroy');
+
+    Route::scopeBindings()->prefix('projects/{project}/work-items')->name('projects.work-items.')->group(function () {
+        Route::get('/', [WorkItemController::class, 'index'])->name('index');
+        Route::get('/create', [WorkItemController::class, 'create'])->name('create');
+        Route::post('/', [WorkItemController::class, 'store'])->name('store');
+        Route::get('/{workItem}', [WorkItemController::class, 'show'])->name('show');
+        Route::get('/{workItem}/edit', [WorkItemController::class, 'edit'])->name('edit');
+        Route::put('/{workItem}', [WorkItemController::class, 'update'])->name('update');
+        Route::patch('/{workItem}/assign', [WorkItemController::class, 'assign'])->name('assign');
+        Route::delete('/{workItem}', [WorkItemController::class, 'destroy'])->name('destroy');
+    });
 });

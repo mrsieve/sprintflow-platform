@@ -15,11 +15,11 @@
 | Task | Description | Progress |
 |------|-------------|----------|
 | Task 1 | Foundation and Project Management | 10/10 |
-| Task 2 | Backlog and Kanban Board | 0/10 |
+| Task 2 | Backlog and Kanban Board | 1/10 |
 | Task 3 | Sprint and Bug Management | 0/10 |
 | Task 4 | Extensions and Final Delivery | 0/10 |
 
-Overall Progress: 10/40
+Overall Progress: 11/40
 
 ## 3. Ticket Status
 
@@ -227,7 +227,10 @@ Acceptance Criteria:
 
 Total Tickets: 10
 
-## [R] SF-201: Work Item Foundation
+## [x] SF-201: Work Item Foundation
+
+- Merged into main (commit `5748b95`).
+- Teammate review status is preserved as originally recorded (no separate reviewer name or approval logged).
 
 - Create work_items migration.
 - Create WorkItem model.
@@ -243,7 +246,7 @@ Acceptance Criteria:
 - Work item keys are unique.
 - Required relationships work correctly.
 
-## [ ] SF-202: Work Item Management
+## [R] SF-202: Work Item Management
 
 - Implement work item creation.
 - Implement editing and deletion.

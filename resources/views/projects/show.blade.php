@@ -449,6 +449,71 @@
                     </x-button>
                 </div>
             </x-card>
+
+            <x-card title="Work Items" :subtitle="$workItemSummary['total'].' total '.($workItemSummary['total'] === 1 ? 'item' : 'items').' in '.$project->key">
+                @can('create', [\App\Models\WorkItem::class, $project])
+                    <x-slot:actions>
+                        <x-button variant="secondary" size="sm" :href="route('projects.work-items.create', $project)">
+                            <i data-lucide="plus" class="h-4 w-4" aria-hidden="true"></i>
+                            <span>New Item</span>
+                        </x-button>
+                    </x-slot:actions>
+                @endcan
+
+                <dl class="mb-4 grid grid-cols-4 gap-2 text-center text-xs">
+                    <div class="rounded-lg border border-border bg-background/60 py-2">
+                        <dt class="text-[11px] text-text-secondary">Epics</dt>
+                        <dd class="mt-0.5 font-semibold tabular-nums text-text-primary">{{ $workItemSummary['epics'] }}</dd>
+                    </div>
+                    <div class="rounded-lg border border-border bg-background/60 py-2">
+                        <dt class="text-[11px] text-text-secondary">Stories</dt>
+                        <dd class="mt-0.5 font-semibold tabular-nums text-text-primary">{{ $workItemSummary['stories'] }}</dd>
+                    </div>
+                    <div class="rounded-lg border border-border bg-background/60 py-2">
+                        <dt class="text-[11px] text-text-secondary">Tasks</dt>
+                        <dd class="mt-0.5 font-semibold tabular-nums text-text-primary">{{ $workItemSummary['tasks'] }}</dd>
+                    </div>
+                    <div class="rounded-lg border border-border bg-background/60 py-2">
+                        <dt class="text-[11px] text-text-secondary">Bugs</dt>
+                        <dd class="mt-0.5 font-semibold tabular-nums text-text-primary">{{ $workItemSummary['bugs'] }}</dd>
+                    </div>
+                </dl>
+
+                @if ($recentWorkItems->isEmpty())
+                    <div class="rounded-lg border border-dashed border-border bg-background/50 px-4 py-5 text-center">
+                        <p class="text-sm font-medium text-text-primary">No work items yet</p>
+                        <p class="mt-1 text-xs text-text-secondary">
+                            Track Epics, Stories, Tasks, and Bugs for {{ $project->key }}.
+                        </p>
+                    </div>
+                @else
+                    <ul class="divide-y divide-border">
+                        @foreach ($recentWorkItems as $recentItem)
+                            <li class="py-2.5 first:pt-0 last:pb-0">
+                                <a
+                                    href="{{ route('projects.work-items.show', [$project, $recentItem]) }}"
+                                    class="group flex items-center justify-between gap-2 focus:outline-none"
+                                >
+                                    <div class="min-w-0">
+                                        <span class="text-[11px] font-semibold text-text-secondary">{{ $recentItem->item_key }}</span>
+                                        <span class="block truncate text-sm font-medium text-text-primary transition-colors duration-150 group-hover:text-primary">
+                                            {{ $recentItem->title }}
+                                        </span>
+                                    </div>
+                                    <x-work-item.type-badge :type="$recentItem->type" />
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+
+                <div class="mt-4 border-t border-border pt-3.5">
+                    <x-button variant="secondary" size="sm" :href="route('projects.work-items.index', $project)" class="w-full">
+                        <i data-lucide="list-checks" class="h-4 w-4" aria-hidden="true"></i>
+                        <span>{{ $workItemSummary['total'] > 5 ? 'View All Work Items ('.$workItemSummary['total'].')' : 'Manage Work Items' }}</span>
+                    </x-button>
+                </div>
+            </x-card>
         </div>
     </div>
 @endsection
