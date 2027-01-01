@@ -12,16 +12,130 @@
     $endDateValue = (string) old('end_date', $project->end_date?->format('Y-m-d') ?? '');
     $hasExternalCustomer = (bool) old('has_external_customer', $project->has_external_customer ?? false);
     $requiresContract = (bool) old('requires_contract', $project->requires_contract ?? false);
+    $teamSizeValue = old('team_size', $project->team_size ?? 1);
+    $durationWeeksValue = old('duration_weeks', $project->duration_weeks ?? 4);
     $currentManagerInList = ! $isEdit
         || $managers->contains('id', $project->manager_id);
+    $initialIsOverridden = $isEdit && $project->profile !== $project->suggested_profile;
+    $initialOverrideMode = old('override_profile') !== null
+        ? old('override_profile') === '1'
+        : ($errors->hasAny(['profile', 'profile_override_reason']) || $initialIsOverridden);
+    $initialSelectedProfile = (string) old(
+        'profile',
+        $isEdit ? $project->profile->value : $profileEvaluation['profile']->value
+    );
+    $initialOverrideReason = (string) old(
+        'profile_override_reason',
+        $isEdit ? ($project->profile_override_reason ?? '') : ''
+    );
+    $hasStoredSuggestionDrift = $isEdit && $project->suggested_profile !== $profileEvaluation['profile'];
 @endphp
 
 <div
     x-data="{
         submitting: false,
         projectKey: @js((string) old('key', $project->key ?? '')),
+        teamSize: @js((string) $teamSizeValue),
+        durationWeeks: @js((string) $durationWeeksValue),
+        criticality: @js($selectedCriticality),
+        hasExternalCustomer: @js($hasExternalCustomer),
+        requiresContract: @js($requiresContract),
+        overrideProfile: @js($initialOverrideMode),
+        selectedProfile: @js($initialSelectedProfile),
+        overrideReason: @js($initialOverrideReason),
+        maxLiteTeamSize: @js($liteThresholds['max_team_size']),
+        maxLiteDurationWeeks: @js($liteThresholds['max_duration_weeks']),
         normalizeKey() {
             this.projectKey = this.projectKey.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+        },
+        get recommendation() {
+            const team = Number.parseInt(this.teamSize, 10);
+            const duration = Number.parseInt(this.durationWeeks, 10);
+            const formalReasons = [];
+
+            if (this.hasExternalCustomer) {
+                formalReasons.push('Has an external customer.');
+            }
+            if (this.requiresContract) {
+                formalReasons.push('Requires a contract.');
+            }
+            if (this.criticality === 'high') {
+                formalReasons.push('Criticality level is High.');
+            }
+
+            if (formalReasons.length > 0) {
+                return {
+                    profile: 'formal',
+                    label: 'Formal',
+                    summary: 'Formal governance is recommended because one or more Formal conditions apply.',
+                    reasons: formalReasons,
+                };
+            }
+
+            if (! Number.isFinite(team) || team < 1 || ! Number.isFinite(duration) || duration < 1) {
+                return {
+                    profile: 'standard',
+                    label: 'Standard',
+                    summary: 'Enter valid positive numbers for team size and duration to calculate the recommendation.',
+                    reasons: ['Team size and duration in weeks must each be at least 1.'],
+                };
+            }
+
+            if (team <= this.maxLiteTeamSize && duration <= this.maxLiteDurationWeeks) {
+                const memberWord = team === 1 ? 'member' : 'members';
+                const weekWord = duration === 1 ? 'week' : 'weeks';
+
+                return {
+                    profile: 'lite',
+                    label: 'Lite',
+                    summary: 'Lite workflow is recommended for small, short-duration internal projects.',
+                    reasons: [
+                        'No external customer, contract, or High criticality condition applies.',
+                        'Team size is ' + team + ' ' + memberWord + ' (within the ' + this.maxLiteTeamSize + ' member threshold).',
+                        'Duration is ' + duration + ' ' + weekWord + ' (within the ' + this.maxLiteDurationWeeks + ' week threshold).',
+                    ],
+                };
+            }
+
+            const standardReasons = ['No external customer, contract, or High criticality condition applies.'];
+
+            if (team > this.maxLiteTeamSize) {
+                standardReasons.push('Team size is ' + team + ' members (exceeds the ' + this.maxLiteTeamSize + ' member threshold for Lite).');
+            }
+            if (duration > this.maxLiteDurationWeeks) {
+                standardReasons.push('Duration is ' + duration + ' weeks (exceeds the ' + this.maxLiteDurationWeeks + ' week threshold for Lite).');
+            }
+
+            return {
+                profile: 'standard',
+                label: 'Standard',
+                summary: 'Standard workflow is recommended for projects outside Formal and Lite thresholds.',
+                reasons: standardReasons,
+            };
+        },
+        get effectiveProfile() {
+            return this.overrideProfile ? this.selectedProfile : this.recommendation.profile;
+        },
+        get requiresOverrideReason() {
+            return this.overrideProfile && this.selectedProfile !== this.recommendation.profile;
+        },
+        badgeClasses(profile) {
+            if (profile === 'formal') {
+                return 'bg-indigo-50 text-accent ring-indigo-200/70';
+            }
+            if (profile === 'lite') {
+                return 'bg-green-50 text-green-700 ring-green-200/80';
+            }
+            return 'bg-blue-50 text-primary ring-blue-200/70';
+        },
+        enableAcceptMode() {
+            this.overrideProfile = false;
+        },
+        enableOverrideMode() {
+            if (! this.overrideProfile) {
+                this.selectedProfile = this.selectedProfile || this.recommendation.profile;
+            }
+            this.overrideProfile = true;
         }
     }"
     @pageshow.window="submitting = false"
@@ -49,9 +163,9 @@
 
         <x-alert variant="info">
             @if ($isEdit)
-                Project status and profile settings remain read-only on this form. Current status: <strong>{{ $project->status->label() }}</strong>. Current profile: <strong>{{ $project->profile->label() }}</strong>.
+                Project status remains <strong>{{ $project->status->label() }}</strong> on this form. Profile recommendations recalculate automatically from the project attributes below, and you can accept or override the recommendation with a reason.
             @else
-                New projects start in <strong>Draft</strong> status with the <strong>Standard</strong> profile by default. Automated profile recommendations and activation controls are managed separately.
+                New projects start in <strong>Draft</strong> status. The recommended profile is calculated automatically from team size, duration, criticality, external customer, and contract requirements.
             @endif
         </x-alert>
 
@@ -158,7 +272,8 @@
                                 max="500"
                                 step="1"
                                 required
-                                value="{{ old('team_size', $project->team_size ?? 1) }}"
+                                x-model="teamSize"
+                                value="{{ $teamSizeValue }}"
                                 @error('team_size') aria-invalid="true" aria-describedby="project-team-size-error" @enderror
                                 class="mt-1.5 block w-full rounded-lg border bg-surface px-3 py-2 text-sm tabular-nums text-text-primary focus:outline-none focus:ring-2 {{ $errors->has('team_size') ? 'border-danger focus:border-danger focus:ring-red-200' : 'border-border focus:border-primary focus:ring-blue-200' }}"
                             >
@@ -180,7 +295,8 @@
                                 max="520"
                                 step="1"
                                 required
-                                value="{{ old('duration_weeks', $project->duration_weeks ?? 4) }}"
+                                x-model="durationWeeks"
+                                value="{{ $durationWeeksValue }}"
                                 @error('duration_weeks') aria-invalid="true" aria-describedby="project-duration-weeks-error" @enderror
                                 class="mt-1.5 block w-full rounded-lg border bg-surface px-3 py-2 text-sm tabular-nums text-text-primary focus:outline-none focus:ring-2 {{ $errors->has('duration_weeks') ? 'border-danger focus:border-danger focus:ring-red-200' : 'border-border focus:border-primary focus:ring-blue-200' }}"
                             >
@@ -232,6 +348,7 @@
                                 id="project-criticality"
                                 name="criticality"
                                 required
+                                x-model="criticality"
                                 @error('criticality') aria-invalid="true" aria-describedby="project-criticality-error" @enderror
                                 class="mt-1.5 block w-full rounded-lg border bg-surface px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 {{ $errors->has('criticality') ? 'border-danger focus:border-danger focus:ring-red-200' : 'border-border focus:border-primary focus:ring-blue-200' }}"
                             >
@@ -257,6 +374,7 @@
                                         name="has_external_customer"
                                         type="checkbox"
                                         value="1"
+                                        x-model="hasExternalCustomer"
                                         @checked($hasExternalCustomer)
                                         class="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-2 focus:ring-blue-200"
                                     >
@@ -275,6 +393,7 @@
                                         name="requires_contract"
                                         type="checkbox"
                                         value="1"
+                                        x-model="requiresContract"
                                         @checked($requiresContract)
                                         class="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-2 focus:ring-blue-200"
                                     >
@@ -374,8 +493,144 @@
                     </div>
                 </x-card>
 
+                {{-- Profile Recommendation --}}
+                <x-card title="Profile Recommendation" subtitle="Live preview verified server-side on save">
+                    <div class="space-y-4">
+                        <div class="rounded-lg border border-border bg-background/70 p-3.5">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <span class="text-xs font-medium uppercase tracking-wide text-text-secondary">
+                                    Suggested Profile
+                                </span>
+                                <span
+                                    class="inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset"
+                                    :class="badgeClasses(recommendation.profile)"
+                                    x-text="recommendation.label"
+                                >{{ $profileEvaluation['label'] }}</span>
+                            </div>
+                            <p class="mt-2 text-xs leading-relaxed text-text-secondary" x-text="recommendation.summary">
+                                {{ $profileEvaluation['summary'] }}
+                            </p>
+                            <ul class="mt-2.5 space-y-1 text-xs text-text-primary">
+                                <template x-for="reason in recommendation.reasons" :key="reason">
+                                    <li class="flex items-start gap-1.5">
+                                        <span class="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-slate-400" aria-hidden="true"></span>
+                                        <span x-text="reason"></span>
+                                    </li>
+                                </template>
+                            </ul>
+                        </div>
+
+                        @if ($hasStoredSuggestionDrift)
+                            <x-alert variant="info" class="text-xs">
+                                Saved profile is <strong>{{ $project->profile->label() }}</strong> (previously suggested: <strong>{{ $project->suggested_profile->label() }}</strong>). Saving in accept mode updates it to the current recommendation.
+                            </x-alert>
+                        @endif
+
+                        <input type="hidden" name="override_profile" :value="overrideProfile ? '1' : '0'">
+
+                        <fieldset class="space-y-2">
+                            <legend class="text-xs font-medium uppercase tracking-wide text-text-secondary">
+                                Profile Decision
+                            </legend>
+
+                            <label class="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border p-3 text-sm transition-colors duration-150 hover:bg-background/60">
+                                <input
+                                    type="radio"
+                                    name="profile_decision_mode"
+                                    value="accept"
+                                    :checked="!overrideProfile"
+                                    @change="enableAcceptMode()"
+                                    class="mt-0.5 h-4 w-4 border-border text-primary focus:ring-2 focus:ring-blue-200"
+                                >
+                                <span class="min-w-0">
+                                    <span class="block font-medium text-text-primary">Accept recommended profile</span>
+                                    <span class="mt-0.5 block text-xs text-text-secondary">
+                                        Uses <span class="font-medium text-text-primary" x-text="recommendation.label">{{ $profileEvaluation['label'] }}</span> and clears any override reason.
+                                    </span>
+                                </span>
+                            </label>
+
+                            <label class="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border p-3 text-sm transition-colors duration-150 hover:bg-background/60">
+                                <input
+                                    type="radio"
+                                    name="profile_decision_mode"
+                                    value="override"
+                                    :checked="overrideProfile"
+                                    @change="enableOverrideMode()"
+                                    class="mt-0.5 h-4 w-4 border-border text-primary focus:ring-2 focus:ring-blue-200"
+                                >
+                                <span class="min-w-0">
+                                    <span class="block font-medium text-text-primary">Override profile</span>
+                                    <span class="mt-0.5 block text-xs text-text-secondary">
+                                        Choose a different profile and provide a reason.
+                                    </span>
+                                </span>
+                            </label>
+                        </fieldset>
+
+                        <div x-show="overrideProfile" x-cloak class="space-y-4 rounded-lg border border-border bg-surface p-3.5">
+                            <div>
+                                <label for="project-profile" class="block text-sm font-medium text-text-primary">
+                                    Selected Profile <span class="text-danger" aria-hidden="true">*</span>
+                                </label>
+                                <select
+                                    id="project-profile"
+                                    name="profile"
+                                    x-model="selectedProfile"
+                                    :disabled="!overrideProfile"
+                                    @error('profile') aria-invalid="true" aria-describedby="project-profile-error" @enderror
+                                    class="mt-1.5 block w-full rounded-lg border bg-surface px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 {{ $errors->has('profile') ? 'border-danger focus:border-danger focus:ring-red-200' : 'border-border focus:border-primary focus:ring-blue-200' }}"
+                                >
+                                    @foreach ($profiles as $profileOption)
+                                        <option value="{{ $profileOption->value }}" @selected($initialSelectedProfile === $profileOption->value)>
+                                            {{ $profileOption->label() }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                @error('profile')
+                                    <p id="project-profile-error" class="mt-1.5 text-xs font-medium text-danger" role="alert">{{ $message }}</p>
+                                @enderror
+                            </div>
+
+                            <div x-show="requiresOverrideReason" x-cloak>
+                                <label for="project-profile-override-reason" class="block text-sm font-medium text-text-primary">
+                                    Override Reason <span class="text-danger" aria-hidden="true">*</span>
+                                </label>
+                                <textarea
+                                    id="project-profile-override-reason"
+                                    name="profile_override_reason"
+                                    rows="3"
+                                    maxlength="1000"
+                                    x-model="overrideReason"
+                                    :disabled="!overrideProfile"
+                                    :required="requiresOverrideReason"
+                                    placeholder="Explain why a different profile is needed for this project."
+                                    @error('profile_override_reason') aria-invalid="true" aria-describedby="project-profile-override-reason-error" @enderror
+                                    class="mt-1.5 block w-full rounded-lg border bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-slate-400 focus:outline-none focus:ring-2 {{ $errors->has('profile_override_reason') ? 'border-danger focus:border-danger focus:ring-red-200' : 'border-border focus:border-primary focus:ring-blue-200' }}"
+                                >{{ $initialOverrideReason }}</textarea>
+                                <p class="mt-1 text-xs text-text-secondary">
+                                    Required whenever the selected profile differs from the recommended profile.
+                                </p>
+                                @error('profile_override_reason')
+                                    <p id="project-profile-override-reason-error" class="mt-1.5 text-xs font-medium text-danger" role="alert">{{ $message }}</p>
+                                @enderror
+                            </div>
+
+                            <p x-show="overrideProfile && !requiresOverrideReason" x-cloak class="text-xs text-text-secondary">
+                                Your selection matches the recommended profile, so no override reason is needed.
+                            </p>
+                        </div>
+
+                        <div x-show="effectiveProfile === 'lite'" x-cloak>
+                            <x-alert variant="warning" class="text-xs">
+                                Lite projects hide the Sprints page and prevent sprint operations.
+                            </x-alert>
+                        </div>
+                    </div>
+                </x-card>
+
                 @if ($isEdit)
-                    <x-card title="Status and Profile" subtitle="Preserved on edit">
+                    <x-card title="Saved Project State" subtitle="Current database values">
                         <dl class="space-y-3 text-sm">
                             <div class="flex items-center justify-between gap-2">
                                 <dt class="text-text-secondary">Status</dt>
@@ -386,7 +641,7 @@
                                 </dd>
                             </div>
                             <div class="flex items-center justify-between gap-2">
-                                <dt class="text-text-secondary">Current Profile</dt>
+                                <dt class="text-text-secondary">Saved Profile</dt>
                                 <dd>
                                     @php
                                         $editProfileVariant = match ($project->profile) {
@@ -401,7 +656,7 @@
                                 </dd>
                             </div>
                             <div class="flex items-center justify-between gap-2">
-                                <dt class="text-text-secondary">Suggested Profile</dt>
+                                <dt class="text-text-secondary">Saved Suggestion</dt>
                                 <dd class="font-medium text-text-primary">{{ $project->suggested_profile->label() }}</dd>
                             </div>
                         </dl>

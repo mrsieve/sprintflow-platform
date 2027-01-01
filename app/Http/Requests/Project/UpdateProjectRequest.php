@@ -3,11 +3,14 @@
 namespace App\Http\Requests\Project;
 
 use App\Enums\ProjectCriticality;
+use App\Enums\ProjectProfile;
 use App\Enums\UserRole;
 use App\Models\Project;
+use App\Services\ProjectProfileService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateProjectRequest extends FormRequest
 {
@@ -28,8 +31,11 @@ class UpdateProjectRequest extends FormRequest
         $productOwnerId = $this->input('product_owner_id');
         $startDate = $this->input('start_date');
         $endDate = $this->input('end_date');
+        $overrideReason = is_string($this->input('profile_override_reason'))
+            ? trim($this->input('profile_override_reason'))
+            : $this->input('profile_override_reason');
 
-        $this->merge([
+        $normalized = [
             'key' => $key,
             'name' => $name,
             'objective' => $objective,
@@ -39,7 +45,19 @@ class UpdateProjectRequest extends FormRequest
             'end_date' => $endDate === '' ? null : $endDate,
             'has_external_customer' => $this->boolean('has_external_customer'),
             'requires_contract' => $this->boolean('requires_contract'),
-        ]);
+            'profile_override_reason' => $overrideReason === '' ? null : $overrideReason,
+        ];
+
+        if ($this->has('override_profile')) {
+            $normalized['override_profile'] = $this->boolean('override_profile');
+        }
+
+        if ($this->has('profile')) {
+            $profile = is_string($this->input('profile')) ? strtolower(trim($this->input('profile'))) : $this->input('profile');
+            $normalized['profile'] = $profile === '' ? null : $profile;
+        }
+
+        $this->merge($normalized);
     }
 
     /**
@@ -78,6 +96,9 @@ class UpdateProjectRequest extends FormRequest
             'has_external_customer' => ['boolean'],
             'requires_contract' => ['boolean'],
             'criticality' => ['required', Rule::enum(ProjectCriticality::class)],
+            'override_profile' => ['sometimes', 'boolean'],
+            'profile' => ['nullable', Rule::enum(ProjectProfile::class)],
+            'profile_override_reason' => ['nullable', 'string', 'max:1000'],
         ];
 
         if ($this->user()?->isAdmin()) {
@@ -116,6 +137,75 @@ class UpdateProjectRequest extends FormRequest
             'start_date.required_with' => 'Please provide a start date when an end date is set.',
             'end_date.after_or_equal' => 'The end date must be on or after the start date.',
             'criticality.required' => 'Please select a criticality level.',
+            'profile.enum' => 'Please select a valid project profile.',
+            'profile_override_reason.max' => 'The override reason must not exceed 1000 characters.',
+        ];
+    }
+
+    /**
+     * Validate that overriding the server-computed profile is authorized
+     * and includes a non-empty reason.
+     *
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if ($validator->errors()->hasAny(['team_size', 'duration_weeks', 'criticality', 'override_profile', 'profile'])) {
+                    return;
+                }
+
+                $overrideExplicit = $this->has('override_profile')
+                    ? $this->boolean('override_profile')
+                    : null;
+
+                if ($overrideExplicit === false) {
+                    return;
+                }
+
+                $rawProfile = $this->input('profile');
+
+                if ($overrideExplicit === true && ($rawProfile === null || $rawProfile === '')) {
+                    $validator->errors()->add('profile', 'Please select a project profile when overriding the recommendation.');
+
+                    return;
+                }
+
+                if ($rawProfile === null || $rawProfile === '') {
+                    return;
+                }
+
+                /** @var Project $project */
+                $project = $this->route('project');
+                $profileService = app(ProjectProfileService::class);
+                $suggested = $profileService->recommend(
+                    (int) $this->input('team_size'),
+                    (int) $this->input('duration_weeks'),
+                    $this->boolean('has_external_customer'),
+                    $this->boolean('requires_contract'),
+                    ProjectCriticality::from((string) $this->input('criticality'))
+                );
+                $selected = ProjectProfile::from((string) $rawProfile);
+                $reason = $profileService->normalizeReason(
+                    is_string($this->input('profile_override_reason')) ? $this->input('profile_override_reason') : null
+                );
+
+                if ($selected !== $suggested) {
+                    if (! ($this->user()?->can('overrideProfile', $project) ?? false)) {
+                        $validator->errors()->add('profile', 'You are not authorized to override this project profile.');
+
+                        return;
+                    }
+
+                    if ($reason === null) {
+                        $validator->errors()->add(
+                            'profile_override_reason',
+                            'Please provide a reason when overriding the suggested project profile.'
+                        );
+                    }
+                }
+            },
         ];
     }
 }

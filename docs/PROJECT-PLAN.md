@@ -14,12 +14,12 @@
 
 | Task | Description | Progress |
 |------|-------------|----------|
-| Task 1 | Foundation and Project Management | 6/10 |
+| Task 1 | Foundation and Project Management | 7/10 |
 | Task 2 | Backlog and Kanban Board | 0/10 |
 | Task 3 | Sprint and Bug Management | 0/10 |
 | Task 4 | Extensions and Final Delivery | 0/10 |
 
-Overall Progress: 6/40
+Overall Progress: 7/40
 
 ## 3. Ticket Status
 
@@ -149,7 +149,10 @@ Acceptance Criteria:
 - Dashboard respects user permissions.
 - Mobile navigation is functional.
 
-## [R] SF-107: Project Management
+## [x] SF-107: Project Management
+
+- Merged into main (commit `287a3e4`).
+- Teammate review status is preserved as originally recorded (no separate reviewer name or approval logged).
 
 - Implement project creation.
 - Implement project listing.
@@ -166,7 +169,7 @@ Acceptance Criteria:
 - Project keys are unique.
 - Project information persists correctly.
 
-## [ ] SF-108: Project Profile Recommendation
+## [R] SF-108: Project Profile Recommendation
 
 - Implement Formal profile rules.
 - Implement Standard profile rules.

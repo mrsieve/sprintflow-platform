@@ -15,6 +15,10 @@ use Illuminate\Support\Facades\DB;
 
 class ProjectService
 {
+    public function __construct(
+        private readonly ProjectProfileService $profileService
+    ) {}
+
     /**
      * Load lightweight accessible project options for layout selectors and navigation.
      *
@@ -153,8 +157,8 @@ class ProjectService
     }
 
     /**
-     * Create a new Draft project with Standard profile defaults.
-     * Automated profile recommendations are deferred to SF-108.
+     * Create a new Draft project with a server-computed profile recommendation
+     * and optional authorized override.
      *
      * @param  array<string, mixed>  $data
      */
@@ -164,6 +168,16 @@ class ProjectService
             $managerId = $creator->isAdmin()
                 ? (int) $data['manager_id']
                 : $creator->id;
+
+            $evaluation = $this->profileService->evaluateFromInput($data);
+            $requestedProfile = $this->extractRequestedProfile($data, $evaluation['profile']);
+            $resolvedProfile = $this->profileService->resolveProfileSelection(
+                $evaluation['profile'],
+                $requestedProfile,
+                isset($data['profile_override_reason']) && is_string($data['profile_override_reason'])
+                    ? $data['profile_override_reason']
+                    : null
+            );
 
             $project = new Project([
                 'key' => $data['key'],
@@ -179,9 +193,9 @@ class ProjectService
                 'has_external_customer' => (bool) ($data['has_external_customer'] ?? false),
                 'requires_contract' => (bool) ($data['requires_contract'] ?? false),
                 'criticality' => $data['criticality'],
-                'suggested_profile' => ProjectProfile::Standard->value,
-                'profile' => ProjectProfile::Standard->value,
-                'profile_override_reason' => null,
+                'suggested_profile' => $resolvedProfile['suggested_profile']->value,
+                'profile' => $resolvedProfile['profile']->value,
+                'profile_override_reason' => $resolvedProfile['profile_override_reason'],
             ]);
 
             $project->created_by = $creator->id;
@@ -195,7 +209,8 @@ class ProjectService
     }
 
     /**
-     * Update editable project fields while preserving profile and status state.
+     * Update editable project fields, recompute the suggested profile server-side,
+     * and apply authorized profile acceptance or overrides while preserving status.
      * Only Admins may reassign manager_id.
      *
      * @param  array<string, mixed>  $data
@@ -206,6 +221,18 @@ class ProjectService
             $managerId = $actor->isAdmin()
                 ? (int) $data['manager_id']
                 : $project->manager_id;
+
+            $evaluation = $this->profileService->evaluateFromInput($data);
+            $requestedProfile = $this->extractRequestedProfile($data, $evaluation['profile']);
+            $resolvedProfile = $this->profileService->resolveProfileSelection(
+                $evaluation['profile'],
+                $requestedProfile,
+                isset($data['profile_override_reason']) && is_string($data['profile_override_reason'])
+                    ? $data['profile_override_reason']
+                    : null,
+                $project->profile,
+                $project->profile_override_reason
+            );
 
             $project->fill([
                 'key' => $data['key'],
@@ -221,12 +248,34 @@ class ProjectService
                 'has_external_customer' => (bool) ($data['has_external_customer'] ?? false),
                 'requires_contract' => (bool) ($data['requires_contract'] ?? false),
                 'criticality' => $data['criticality'],
+                'suggested_profile' => $resolvedProfile['suggested_profile']->value,
+                'profile' => $resolvedProfile['profile']->value,
+                'profile_override_reason' => $resolvedProfile['profile_override_reason'],
             ]);
 
             $project->save();
 
             return $project->refresh();
         });
+    }
+
+    /**
+     * Extract an explicit profile choice from validated data without forcing overrides
+     * when the request omits profile selection fields.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function extractRequestedProfile(array $data, ProjectProfile $suggestedProfile): ?ProjectProfile
+    {
+        if (array_key_exists('override_profile', $data) && $data['override_profile'] === false) {
+            return $suggestedProfile;
+        }
+
+        if (isset($data['profile']) && is_string($data['profile']) && $data['profile'] !== '') {
+            return ProjectProfile::from($data['profile']);
+        }
+
+        return null;
     }
 
     /**
