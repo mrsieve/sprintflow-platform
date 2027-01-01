@@ -154,7 +154,12 @@
                                         {{ $project->duration_weeks }} {{ $project->duration_weeks === 1 ? 'wk' : 'wks' }}
                                     </td>
                                     <td class="px-5 py-3.5 text-right tabular-nums font-medium text-text-primary sm:px-6">
-                                        {{ $project->memberships_count }}
+                                        <a
+                                            href="{{ route('members.index', ['project' => $project->key]) }}"
+                                            class="text-primary hover:underline"
+                                        >
+                                            {{ $project->memberships_count }}
+                                        </a>
                                     </td>
                                 </tr>
                             @endforeach

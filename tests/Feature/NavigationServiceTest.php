@@ -69,8 +69,12 @@ class NavigationServiceTest extends TestCase
         $this->assertTrue($projects['enabled']);
         $this->assertSame(route('projects.index'), $projects['url']);
 
-        $unfinished = $items->whereNotIn('key', ['dashboard', 'projects']);
-        $this->assertCount(8, $unfinished);
+        $members = $items->firstWhere('key', 'members');
+        $this->assertTrue($members['enabled']);
+        $this->assertSame(route('members.index'), $members['url']);
+
+        $unfinished = $items->whereNotIn('key', ['dashboard', 'projects', 'members']);
+        $this->assertCount(7, $unfinished);
 
         foreach ($unfinished as $item) {
             $this->assertFalse($item['enabled']);

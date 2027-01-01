@@ -37,6 +37,7 @@ import {
     Menu,
     Pencil,
     Plus,
+    Rocket,
     RotateCcw,
     Search,
     Settings,
@@ -45,6 +46,8 @@ import {
     SlidersHorizontal,
     Trash2,
     User,
+    UserMinus,
+    UserPlus,
     Users,
     X,
 } from 'lucide';
@@ -85,6 +88,7 @@ const icons = {
     Menu,
     Pencil,
     Plus,
+    Rocket,
     RotateCcw,
     Search,
     Settings,
@@ -93,6 +97,8 @@ const icons = {
     SlidersHorizontal,
     Trash2,
     User,
+    UserMinus,
+    UserPlus,
     Users,
     X,
 };

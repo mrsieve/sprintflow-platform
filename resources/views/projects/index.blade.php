@@ -170,6 +170,7 @@
                             <th scope="col" class="px-4 py-3">Status</th>
                             <th scope="col" class="px-4 py-3">Criticality</th>
                             <th scope="col" class="px-4 py-3 text-right">Team</th>
+                            <th scope="col" class="px-4 py-3 text-right">Members</th>
                             <th scope="col" class="px-4 py-3 text-right">Duration</th>
                             <th scope="col" class="px-5 py-3 text-right sm:px-6">Actions</th>
                         </tr>
@@ -230,6 +231,16 @@
                                 </td>
                                 <td class="px-4 py-3.5 text-right tabular-nums text-text-secondary">
                                     {{ $project->team_size }}
+                                </td>
+                                <td class="px-4 py-3.5 text-right tabular-nums">
+                                    <a
+                                        href="{{ route('members.index', ['project' => $project->key]) }}"
+                                        title="View {{ $project->key }} members"
+                                        class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-primary transition-colors duration-150 hover:bg-blue-50 hover:underline focus:outline-none focus:ring-2 focus:ring-blue-200"
+                                    >
+                                        <i data-lucide="users" class="h-3.5 w-3.5" aria-hidden="true"></i>
+                                        <span>{{ $project->memberships_count }}</span>
+                                    </a>
                                 </td>
                                 <td class="px-4 py-3.5 text-right tabular-nums text-text-secondary">
                                     {{ $project->duration_weeks }} {{ $project->duration_weeks === 1 ? 'wk' : 'wks' }}

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\ProjectMemberController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -26,4 +27,13 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::resource('projects', ProjectController::class);
     Route::patch('/projects/{project}/profile', [ProjectController::class, 'overrideProfile'])
         ->name('projects.profile.update');
+    Route::patch('/projects/{project}/activate', [ProjectController::class, 'activate'])
+        ->name('projects.activate');
+
+    Route::get('/members', [ProjectMemberController::class, 'index'])
+        ->name('members.index');
+    Route::post('/projects/{project}/members', [ProjectMemberController::class, 'store'])
+        ->name('projects.members.store');
+    Route::delete('/projects/{project}/members/{projectMember}', [ProjectMemberController::class, 'destroy'])
+        ->name('projects.members.destroy');
 });
