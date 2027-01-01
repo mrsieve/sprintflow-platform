@@ -277,4 +277,20 @@ class WorkItem extends Model
             ->orderBy('backlog_position')
             ->orderBy('item_number');
     }
+
+    /**
+     * Order work items within a Kanban column, preparing for SF-206 board_position
+     * while preserving existing Backlog ordering and deterministic item_number order.
+     *
+     * @param  Builder<WorkItem>  $query
+     * @return Builder<WorkItem>
+     */
+    public function scopeOrderedForBoard(Builder $query): Builder
+    {
+        return $query
+            ->orderBy('board_position')
+            ->orderByRaw('CASE WHEN backlog_position IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('backlog_position')
+            ->orderBy('item_number');
+    }
 }

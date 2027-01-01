@@ -138,6 +138,15 @@ class Project extends Model
             ->where('type', WorkItemType::Epic->value);
     }
 
+    /**
+     * @return HasMany<BoardColumn, $this>
+     */
+    public function boardColumns(): HasMany
+    {
+        return $this->hasMany(BoardColumn::class)
+            ->orderBy('position');
+    }
+
     public function isDraft(): bool
     {
         return $this->status === ProjectStatus::Draft;

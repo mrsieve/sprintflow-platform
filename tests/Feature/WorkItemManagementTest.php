@@ -73,8 +73,13 @@ class WorkItemManagementTest extends TestCase
             route('backlog.index', ['project' => $liteProject->key]),
             $items->firstWhere('key', 'backlog')['url']
         );
+        $this->assertTrue($items->firstWhere('key', 'board')['enabled']);
+        $this->assertSame(
+            route('board.index', ['project' => $liteProject->key]),
+            $items->firstWhere('key', 'board')['url']
+        );
         $this->assertNull($items->firstWhere('key', 'sprints'));
-        $this->assertSame(5, $items->where('enabled', false)->count());
+        $this->assertSame(4, $items->where('enabled', false)->count());
         $response->assertDontSee("\u{2014}");
         $response->assertDontSee("\u{2013}");
     }

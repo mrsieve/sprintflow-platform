@@ -67,7 +67,7 @@ class ProjectManagementTest extends TestCase
         $indexResponse->assertSee(route('projects.index'), false);
 
         // Unfinished modules remain disabled with Soon labels.
-        $this->assertSame(6, $indexItems->where('enabled', false)->count());
+        $this->assertSame(5, $indexItems->where('enabled', false)->count());
         $indexResponse->assertSee('aria-disabled="true"', false);
         $indexResponse->assertSee('Soon');
 

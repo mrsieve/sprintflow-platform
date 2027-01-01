@@ -23,6 +23,7 @@
                 $selectorRoute = match (true) {
                     request()->routeIs('members.*') => 'members.index',
                     request()->routeIs('backlog.*') => 'backlog.index',
+                    request()->routeIs('board.*') => 'board.index',
                     default => 'dashboard',
                 };
             @endphp

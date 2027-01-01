@@ -15,11 +15,11 @@
 | Task | Description | Progress |
 |------|-------------|----------|
 | Task 1 | Foundation and Project Management | 10/10 |
-| Task 2 | Backlog and Kanban Board | 3/10 |
+| Task 2 | Backlog and Kanban Board | 4/10 |
 | Task 3 | Sprint and Bug Management | 0/10 |
 | Task 4 | Extensions and Final Delivery | 0/10 |
 
-Overall Progress: 13/40
+Overall Progress: 14/40
 
 ## 3. Ticket Status
 
@@ -280,7 +280,10 @@ Acceptance Criteria:
 - Search and filters work correctly.
 - Parent Epics belong to the same project.
 
-## [R] SF-204: Backlog Ordering
+## [x] SF-204: Backlog Ordering
+
+- Merged into main (commit `b40e3fb`).
+- Teammate review status is preserved as originally recorded (no separate reviewer name or approval logged).
 
 - Integrate SortableJS.
 - Implement drag and drop.
@@ -293,7 +296,7 @@ Acceptance Criteria:
 - Ordering persists after refreshing.
 - Cross-project reordering is rejected.
 
-## [ ] SF-205: Kanban Board
+## [R] SF-205: Kanban Board
 
 - Create board_columns migration.
 - Create Kanban board interface.
