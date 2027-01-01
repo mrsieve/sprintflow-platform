@@ -46,6 +46,19 @@ class BoardController extends Controller
         $canCreateCurrentProject = $currentProject !== null
             && Gate::allows('create', [WorkItem::class, $currentProject]);
 
+        $canTransitionIds = [];
+        if ($currentProject !== null && ! $hasActiveFilters) {
+            foreach ($board['columns'] as $column) {
+                foreach ($column['items'] as $item) {
+                    if (Gate::forUser($user)->allows('transition', $item)) {
+                        $canTransitionIds[$item->id] = true;
+                    }
+                }
+            }
+        }
+
+        $canDragBoard = $currentProject !== null && ! $hasActiveFilters && $canTransitionIds !== [];
+
         return view('board.index', [
             'user' => $user,
             'currentProject' => $currentProject,
@@ -61,6 +74,8 @@ class BoardController extends Controller
             'matchingCount' => $board['matchingCount'],
             'totalBoardCount' => $board['totalBoardCount'],
             'canCreateCurrentProject' => $canCreateCurrentProject,
+            'canDragBoard' => $canDragBoard,
+            'canTransitionIds' => $canTransitionIds,
             'navigationGroups' => $this->navigationService->forUser($user, $currentProject, $accessibleProjects),
         ]);
     }

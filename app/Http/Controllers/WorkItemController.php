@@ -3,14 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Enums\WorkItemPriority;
+use App\Enums\WorkItemStatus;
 use App\Enums\WorkItemType;
 use App\Http\Requests\WorkItem\AssignWorkItemRequest;
 use App\Http\Requests\WorkItem\StoreWorkItemRequest;
+use App\Http\Requests\WorkItem\TransitionWorkItemRequest;
 use App\Http\Requests\WorkItem\UpdateWorkItemParentRequest;
 use App\Http\Requests\WorkItem\UpdateWorkItemRequest;
 use App\Models\Project;
 use App\Models\WorkItem;
 use App\Services\BacklogService;
+use App\Services\BoardTransitionService;
 use App\Services\NavigationService;
 use App\Services\ProjectService;
 use App\Services\WorkItemService;
@@ -19,12 +22,14 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class WorkItemController extends Controller
 {
     public function __construct(
         private readonly WorkItemService $workItemService,
         private readonly BacklogService $backlogService,
+        private readonly BoardTransitionService $boardTransitionService,
         private readonly ProjectService $projectService,
         private readonly NavigationService $navigationService
     ) {}
@@ -115,6 +120,9 @@ class WorkItemController extends Controller
             'parent:id,project_id,item_key,title,type,status',
             'assignee:id,name,email,role,avatar,is_active',
             'reporter:id,name,email,role,avatar',
+            'statusHistories' => static fn ($query) => $query
+                ->with(['changedBy:id,name,email,role,avatar'])
+                ->latestFirst(),
         ])->loadCount('children');
 
         $children = $workItem->isEpic()
@@ -248,6 +256,81 @@ class WorkItemController extends Controller
 
         return redirect()
             ->route('backlog.index', ['project' => $project->key])
+            ->with('success', $message);
+    }
+
+    public function transition(TransitionWorkItemRequest $request, Project $project, WorkItem $workItem): JsonResponse|RedirectResponse
+    {
+        abort_if(! $workItem->belongsToProject($project), 404);
+        $workItem->setRelation('project', $project);
+
+        Gate::authorize('transition', $workItem);
+
+        $toStatus = WorkItemStatus::from((string) $request->validated('to_status'));
+        $rawPosition = $request->validated('position');
+        $targetPosition = $rawPosition !== null ? (int) $rawPosition : null;
+        $rawFromStatus = $request->validated('from_status');
+        $expectedFromStatus = is_string($rawFromStatus) ? WorkItemStatus::from($rawFromStatus) : null;
+
+        try {
+            $result = $this->boardTransitionService->transition(
+                $request->user(),
+                $project,
+                $workItem,
+                $toStatus,
+                $targetPosition,
+                $expectedFromStatus
+            );
+        } catch (ConflictHttpException $exception) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $exception->getMessage(),
+                ], 409);
+            }
+
+            return redirect()
+                ->back()
+                ->withErrors(['work_item' => $exception->getMessage()]);
+        }
+
+        $updated = $result['work_item'];
+
+        if ($result['status_changed']) {
+            $message = "Moved {$updated->item_key} to {$updated->status->label()}.";
+        } elseif ($result['changed']) {
+            $message = "Updated position for {$updated->item_key} in {$updated->status->label()}.";
+        } else {
+            $message = "No changes made to {$updated->item_key}.";
+        }
+
+        if ($request->expectsJson()) {
+            $history = $result['history'];
+
+            return response()->json([
+                'message' => $message,
+                'changed' => $result['changed'],
+                'status_changed' => $result['status_changed'],
+                'item' => $this->backlogService->buildDrawerPayload($request->user(), $project, $updated),
+                'history' => $history !== null ? [
+                    'id' => $history->id,
+                    'from_status' => [
+                        'value' => $history->from_status->value,
+                        'label' => $history->from_status->label(),
+                    ],
+                    'to_status' => [
+                        'value' => $history->to_status->value,
+                        'label' => $history->to_status->label(),
+                    ],
+                    'changed_by' => $history->changedBy?->name ?? 'Unknown',
+                    'changed_at' => $history->changed_at?->format('Y-m-d H:i'),
+                ] : null,
+                'column_positions' => $result['column_positions'],
+                'summary' => $result['summary'],
+            ]);
+        }
+
+        return redirect()
+            ->back()
             ->with('success', $message);
     }
 

@@ -11,6 +11,11 @@
         parentError: null,
         parentSuccess: null,
         parentChanged: false,
+        selectedStatus: '',
+        savingStatus: false,
+        statusError: null,
+        statusSuccess: null,
+        stateChanged: false,
         csrfToken: document.querySelector('meta[name=\'csrf-token\']')?.getAttribute('content') ?? '',
 
         async openDrawer(url) {
@@ -27,6 +32,8 @@
             this.error = null;
             this.parentError = null;
             this.parentSuccess = null;
+            this.statusError = null;
+            this.statusSuccess = null;
 
             try {
                 const response = await fetch(url, {
@@ -51,6 +58,7 @@
                 const payload = await response.json();
                 this.item = payload;
                 this.selectedParentId = payload.parent ? String(payload.parent.id) : '';
+                this.selectedStatus = payload.status?.value ?? '';
                 this.$nextTick(() => {
                     this.$refs.closeBtn?.focus();
                 });
@@ -65,12 +73,15 @@
         close() {
             if (!this.open) return;
 
-            const shouldReload = this.parentChanged;
+            const shouldReload = this.parentChanged || this.stateChanged;
             this.open = false;
             this.error = null;
             this.parentError = null;
             this.parentSuccess = null;
             this.parentChanged = false;
+            this.statusError = null;
+            this.statusSuccess = null;
+            this.stateChanged = false;
             document.body.classList.remove('overflow-hidden');
 
             if (shouldReload) {
@@ -137,6 +148,80 @@
                 this.parentError = 'Network error while updating parent Epic. Please try again.';
             } finally {
                 this.savingParent = false;
+            }
+        },
+
+        async saveStatus() {
+            if (!this.item || !this.item.urls?.transition) return;
+
+            if (this.selectedStatus === this.item.status?.value) {
+                return;
+            }
+
+            const previousStatus = this.item.status?.value ?? '';
+            this.savingStatus = true;
+            this.statusError = null;
+            this.statusSuccess = null;
+
+            try {
+                const response = await fetch(this.item.urls.transition, {
+                    method: 'PATCH',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': this.csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: JSON.stringify({
+                        from_status: previousStatus,
+                        to_status: this.selectedStatus,
+                    }),
+                });
+
+                const data = await response.json().catch(() => ({}));
+
+                if (response.status === 409) {
+                    this.selectedStatus = previousStatus;
+                    this.statusError = data?.message ?? 'This work item was already moved. Refresh and try again.';
+                    return;
+                }
+
+                if (response.status === 422) {
+                    this.selectedStatus = previousStatus;
+                    const messages = data?.errors?.to_status;
+                    this.statusError = Array.isArray(messages) && messages.length > 0
+                        ? messages[0]
+                        : (data?.message ?? 'Invalid status selection.');
+                    return;
+                }
+
+                if (response.status === 403) {
+                    this.selectedStatus = previousStatus;
+                    this.statusError = 'You do not have permission to change the status of this work item.';
+                    return;
+                }
+
+                if (!response.ok) {
+                    this.selectedStatus = previousStatus;
+                    this.statusError = 'Unable to update status. Please try again.';
+                    return;
+                }
+
+                if (data?.item) {
+                    this.item = data.item;
+                    this.selectedStatus = data.item.status?.value ?? previousStatus;
+                }
+
+                this.stateChanged = true;
+                this.statusSuccess = data?.message ?? 'Status updated.';
+                window.dispatchEvent(new CustomEvent('toast', {
+                    detail: { message: this.statusSuccess, type: 'success' },
+                }));
+            } catch {
+                this.selectedStatus = previousStatus;
+                this.statusError = 'Network error while updating status. Please try again.';
+            } finally {
+                this.savingStatus = false;
             }
         },
 
@@ -274,6 +359,54 @@
 
             {{-- Item Details --}}
             <div x-show="!loading && !error && item" class="space-y-5">
+                {{-- Status Transition Control --}}
+                <template x-if="item && item.permissions?.can_transition && Array.isArray(item.status_options)">
+                    <section class="rounded-lg border border-border bg-background/60 p-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="text-xs font-semibold uppercase tracking-wide text-text-secondary">Board Status</h3>
+                            <span
+                                x-show="item.reopened_count > 0"
+                                class="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200/80"
+                                x-text="'Reopened ' + item.reopened_count + 'x'"
+                            ></span>
+                        </div>
+                        <form @submit.prevent="saveStatus()" class="mt-2.5 space-y-2">
+                            <label for="drawer-status-select" class="sr-only">Change board status</label>
+                            <div class="flex flex-col gap-2 sm:flex-row">
+                                <select
+                                    id="drawer-status-select"
+                                    x-model="selectedStatus"
+                                    :disabled="savingStatus"
+                                    class="block w-full flex-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-text-primary focus:border-primary focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:opacity-60"
+                                >
+                                    <template x-for="statusOption in item.status_options" :key="statusOption.value">
+                                        <option :value="statusOption.value" x-text="statusOption.label"></option>
+                                    </template>
+                                </select>
+                                <button
+                                    type="submit"
+                                    :disabled="savingStatus || selectedStatus === item.status?.value"
+                                    class="inline-flex shrink-0 items-center justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                    <span x-show="!savingStatus">Update Status</span>
+                                    <span x-show="savingStatus">Updating...</span>
+                                </button>
+                            </div>
+                            <p x-show="statusError" class="text-xs font-medium text-danger" role="alert" x-text="statusError"></p>
+                            <div x-show="statusSuccess" class="flex items-center justify-between gap-2 text-xs text-green-700" role="status">
+                                <span x-text="statusSuccess"></span>
+                                <button
+                                    type="button"
+                                    @click="window.location.reload()"
+                                    class="font-semibold underline hover:text-green-900 focus:outline-none"
+                                >
+                                    Refresh view
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+                </template>
+
                 {{-- Parent Epic Relationship --}}
                 <template x-if="item && !item.is_epic">
                     <section class="rounded-lg border border-border bg-background/60 p-4">
@@ -431,10 +564,62 @@
                             <dd class="font-medium tabular-nums text-text-primary" x-text="item?.due_date ?? 'Not set'"></dd>
                         </div>
                         <div class="flex items-center justify-between gap-3 py-2.5">
+                            <dt class="text-text-secondary">Started At</dt>
+                            <dd class="font-medium tabular-nums text-text-primary" x-text="item?.started_at ?? 'Not started'"></dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 py-2.5">
+                            <dt class="text-text-secondary">Done At</dt>
+                            <dd class="font-medium tabular-nums text-text-primary" x-text="item?.done_at ?? 'Not completed'"></dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 py-2.5" x-show="item && item.reopened_count > 0">
+                            <dt class="text-text-secondary">Reopened</dt>
+                            <dd class="font-semibold tabular-nums text-amber-700" x-text="item?.reopened_count + (item?.reopened_count === 1 ? ' time' : ' times')"></dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 py-2.5">
                             <dt class="text-text-secondary">Updated</dt>
                             <dd class="font-medium tabular-nums text-text-primary" x-text="item?.updated_at ?? 'N/A'"></dd>
                         </div>
                     </dl>
+                </section>
+
+                {{-- Status Transition History --}}
+                <section class="border-t border-border pt-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-xs font-semibold uppercase tracking-wide text-text-secondary">Status History</h3>
+                        <span
+                            class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-text-secondary"
+                            x-text="Array.isArray(item?.status_history) ? item.status_history.length : 0"
+                        ></span>
+                    </div>
+
+                    <p
+                        x-show="!Array.isArray(item?.status_history) || item.status_history.length === 0"
+                        class="mt-2 text-xs italic text-text-secondary"
+                    >
+                        No status transitions recorded yet.
+                    </p>
+
+                    <ul
+                        x-show="Array.isArray(item?.status_history) && item.status_history.length > 0"
+                        class="mt-2 divide-y divide-border rounded-lg border border-border bg-background/40"
+                    >
+                        <template x-for="entry in (item?.status_history ?? [])" :key="entry.id">
+                            <li class="px-3 py-2.5 text-xs">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ring-1 ring-inset" :class="statusBadgeClass(entry.from_status.value)" x-text="entry.from_status.label"></span>
+                                    <svg class="h-3 w-3 shrink-0 text-text-secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M5 12h14" />
+                                        <path d="m12 5 7 7-7 7" />
+                                    </svg>
+                                    <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ring-1 ring-inset" :class="statusBadgeClass(entry.to_status.value)" x-text="entry.to_status.label"></span>
+                                </div>
+                                <div class="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-text-secondary">
+                                    <span class="truncate font-medium text-text-primary" x-text="entry.changed_by"></span>
+                                    <span class="shrink-0 tabular-nums" x-text="entry.changed_at"></span>
+                                </div>
+                            </li>
+                        </template>
+                    </ul>
                 </section>
             </div>
         </div>

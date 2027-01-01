@@ -185,6 +185,38 @@
                     @endif
                 </x-card>
             @endif
+
+            <x-card
+                title="Status History"
+                :subtitle="$workItem->statusHistories->count().' recorded '.($workItem->statusHistories->count() === 1 ? 'transition' : 'transitions')"
+                padding="p-0"
+            >
+                @if ($workItem->statusHistories->isEmpty())
+                    <div class="px-5 py-8 text-center">
+                        <p class="text-sm font-medium text-text-primary">No status transitions recorded yet</p>
+                        <p class="mt-1 text-xs text-text-secondary">
+                            Moving this item across board columns will record each transition here.
+                        </p>
+                    </div>
+                @else
+                    <ul class="divide-y divide-border" aria-label="Status transition history">
+                        @foreach ($workItem->statusHistories as $entry)
+                            <li class="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:px-6">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <x-work-item.status-badge :status="$entry->from_status" />
+                                    <i data-lucide="arrow-right" class="h-3.5 w-3.5 text-text-secondary" aria-hidden="true"></i>
+                                    <x-work-item.status-badge :status="$entry->to_status" />
+                                </div>
+
+                                <div class="flex items-center gap-3 text-xs text-text-secondary">
+                                    <span class="font-medium text-text-primary">{{ $entry->changedBy?->name ?? 'Unknown' }}</span>
+                                    <span class="tabular-nums">{{ $entry->changed_at?->format('Y-m-d H:i') ?? 'N/A' }}</span>
+                                </div>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </x-card>
         </div>
 
         {{-- Right Metadata Sidebar --}}
@@ -289,6 +321,26 @@
                             {{ $workItem->status_changed_at?->format('Y-m-d H:i') ?? 'N/A' }}
                         </dd>
                     </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <dt class="text-text-secondary">Started At</dt>
+                        <dd class="font-medium tabular-nums text-text-primary">
+                            {{ $workItem->started_at?->format('Y-m-d H:i') ?? 'Not started' }}
+                        </dd>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <dt class="text-text-secondary">Done At</dt>
+                        <dd class="font-medium tabular-nums text-text-primary">
+                            {{ $workItem->done_at?->format('Y-m-d H:i') ?? 'Not completed' }}
+                        </dd>
+                    </div>
+                    @if ($workItem->reopened_count > 0)
+                        <div class="flex items-center justify-between gap-2">
+                            <dt class="text-text-secondary">Reopened</dt>
+                            <dd class="font-semibold tabular-nums text-amber-700">
+                                {{ $workItem->reopened_count }} {{ $workItem->reopened_count === 1 ? 'time' : 'times' }}
+                            </dd>
+                        </div>
+                    @endif
                     <div class="flex items-center justify-between gap-2">
                         <dt class="text-text-secondary">Created At</dt>
                         <dd class="font-medium tabular-nums text-text-primary">

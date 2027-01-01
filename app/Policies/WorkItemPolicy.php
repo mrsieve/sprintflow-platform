@@ -90,6 +90,17 @@ class WorkItemPolicy
     }
 
     /**
+     * Determine whether the user can transition or reorder the given work item on the board.
+     *
+     * Reuses update permissions: active project access plus Admin, managing PM,
+     * assigned project PO, current assignee, or original reporter.
+     */
+    public function transition(User $user, WorkItem $workItem): bool
+    {
+        return $this->update($user, $workItem);
+    }
+
+    /**
      * Determine whether the user can reorder backlog items in the given project.
      */
     public function reorder(User $user, Project $project): bool
