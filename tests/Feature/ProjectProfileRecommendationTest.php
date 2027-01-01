@@ -444,4 +444,39 @@ class ProjectProfileRecommendationTest extends TestCase
                 ->assertDontSee("\u{2013}");
         }
     }
+
+    public function test_index_displays_stale_recommendation_warning_distinct_from_override(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        Project::factory()->create([
+            'key' => 'DRFT',
+            'name' => 'Drifted Formal Candidate',
+            'team_size' => 5,
+            'duration_weeks' => 8,
+            'has_external_customer' => true,
+            'requires_contract' => true,
+            'criticality' => ProjectCriticality::High,
+            'suggested_profile' => ProjectProfile::Standard,
+            'profile' => ProjectProfile::Standard,
+            'profile_override_reason' => null,
+        ]);
+
+        Project::factory()->formal()->create([
+            'key' => 'OVRD',
+            'name' => 'Intentional Override Project',
+            'suggested_profile' => ProjectProfile::Formal,
+            'profile' => ProjectProfile::Standard,
+            'profile_override_reason' => 'Approved waiver for phase one.',
+        ]);
+
+        $response = $this->actingAs($admin)->get(route('projects.index'));
+        $response->assertOk()
+            ->assertSee('Drifted Formal Candidate')
+            ->assertSee('Recommended: Formal')
+            ->assertSee('Intentional Override Project')
+            ->assertSee('Suggested: Formal')
+            ->assertDontSee("\u{2014}")
+            ->assertDontSee("\u{2013}");
+    }
 }

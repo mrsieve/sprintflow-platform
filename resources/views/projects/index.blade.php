@@ -208,11 +208,21 @@
                                     </a>
                                 </td>
                                 <td class="px-4 py-3.5">
+                                    @php
+                                        $evaluatedProfile = $profileEvaluations[$project->id]['profile'] ?? $project->suggested_profile;
+                                        $hasSuggestionDrift = $project->suggested_profile !== $evaluatedProfile;
+                                        $isProfileOverridden = ! $hasSuggestionDrift && $project->profile !== $project->suggested_profile;
+                                    @endphp
                                     <div class="flex flex-col items-start gap-0.5">
                                         <x-badge :variant="$profileVariant" size="sm">
                                             {{ $project->profile->label() }}
                                         </x-badge>
-                                        @if ($project->profile !== $project->suggested_profile)
+                                        @if ($hasSuggestionDrift)
+                                            <span class="inline-flex items-center gap-1 text-[11px] font-medium text-warning">
+                                                <i data-lucide="alert-triangle" class="h-3 w-3 shrink-0" aria-hidden="true"></i>
+                                                <span>Recommended: {{ $evaluatedProfile->label() }}</span>
+                                            </span>
+                                        @elseif ($isProfileOverridden)
                                             <span class="text-[11px] text-text-secondary">
                                                 Suggested: {{ $project->suggested_profile->label() }}
                                             </span>

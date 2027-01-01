@@ -14,12 +14,12 @@
 
 | Task | Description | Progress |
 |------|-------------|----------|
-| Task 1 | Foundation and Project Management | 8/10 |
+| Task 1 | Foundation and Project Management | 9/10 |
 | Task 2 | Backlog and Kanban Board | 0/10 |
 | Task 3 | Sprint and Bug Management | 0/10 |
 | Task 4 | Extensions and Final Delivery | 0/10 |
 
-Overall Progress: 8/40
+Overall Progress: 9/40
 
 ## 3. Ticket Status
 
@@ -188,7 +188,10 @@ Acceptance Criteria:
 - Suggested and selected profiles are stored.
 - Recommendation tests pass.
 
-## [R] SF-109: Project Activation and Members
+## [x] SF-109: Project Activation and Members
+
+- Merged into main (commit `185ca78`).
+- Teammate review status is preserved as originally recorded (no separate reviewer name or approval logged).
 
 - Implement Draft to Active transition.
 - Implement project member management.
@@ -202,7 +205,7 @@ Acceptance Criteria:
 - Project memberships are enforced.
 - Lite projects hide sprint functionality.
 
-## [ ] SF-110: Task 1 Testing and Review
+## [R] SF-110: Task 1 Testing and Review
 
 - Review authentication.
 - Review permissions.

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ProjectCriticality;
 use App\Enums\ProjectProfile;
 use App\Enums\ProjectStatus;
 use App\Models\Project;
@@ -288,5 +289,118 @@ class ProjectActivationTest extends TestCase
         $created->refresh();
         $this->assertSame(ProjectStatus::Draft, $created->status);
         $this->assertNull($created->activated_at);
+    }
+
+    public function test_activation_rejects_draft_project_with_stale_suggested_profile_drift(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $pm = User::factory()->projectManager()->create();
+        $dev = User::factory()->developer()->create();
+
+        // Simulate a legacy project meeting all Formal conditions whose stored suggestion stayed Standard.
+        $driftedAccept = Project::factory()->create([
+            'key' => 'DRFT1',
+            'name' => 'Legacy Formal Project',
+            'manager_id' => $pm->id,
+            'created_by' => $admin->id,
+            'team_size' => 5,
+            'duration_weeks' => 8,
+            'has_external_customer' => true,
+            'requires_contract' => true,
+            'criticality' => ProjectCriticality::High,
+            'suggested_profile' => ProjectProfile::Standard,
+            'profile' => ProjectProfile::Standard,
+            'profile_override_reason' => null,
+            'status' => ProjectStatus::Draft,
+            'activated_at' => null,
+        ]);
+        ProjectMember::factory()->create(['project_id' => $driftedAccept->id, 'user_id' => $dev->id]);
+
+        $checklist = app(ProjectService::class)->activationChecklist($driftedAccept);
+        $this->assertFalse($checklist['can_activate']);
+        $profileCheck = collect($checklist['checks'])->firstWhere('key', 'has_valid_profile');
+        $this->assertFalse($profileCheck['passed']);
+        $this->assertStringContainsString('Formal', $profileCheck['message']);
+        $this->assertStringContainsString('Standard', $profileCheck['message']);
+
+        // Unauthorized role remains blocked with 403.
+        $this->actingAs($dev)
+            ->patch(route('projects.activate', $driftedAccept))
+            ->assertForbidden();
+
+        // Admin cannot activate while stored recommendation is stale.
+        $this->actingAs($admin)
+            ->from(route('projects.show', $driftedAccept))
+            ->patch(route('projects.activate', $driftedAccept))
+            ->assertRedirect(route('projects.show', $driftedAccept))
+            ->assertSessionHasErrors('activation');
+
+        $driftedAccept->refresh();
+        $this->assertSame(ProjectStatus::Draft, $driftedAccept->status);
+        $this->assertNull($driftedAccept->activated_at);
+
+        // Overriding without a reason fails validation.
+        $this->actingAs($pm)
+            ->patch(route('projects.profile.update', $driftedAccept), [
+                'profile' => ProjectProfile::Standard->value,
+                'profile_override_reason' => '   ',
+            ])
+            ->assertSessionHasErrors('profile_override_reason');
+
+        // Reconciling by accepting Formal allows activation.
+        $this->actingAs($pm)
+            ->patch(route('projects.profile.update', $driftedAccept), [
+                'profile' => ProjectProfile::Formal->value,
+            ])
+            ->assertRedirect(route('projects.show', $driftedAccept));
+
+        $driftedAccept->refresh();
+        $this->assertSame(ProjectProfile::Formal, $driftedAccept->suggested_profile);
+        $this->assertSame(ProjectProfile::Formal, $driftedAccept->profile);
+        $this->assertNull($driftedAccept->profile_override_reason);
+
+        $this->actingAs($pm)
+            ->patch(route('projects.activate', $driftedAccept))
+            ->assertRedirect(route('projects.show', $driftedAccept));
+        $this->assertSame(ProjectStatus::Active, $driftedAccept->fresh()->status);
+
+        // Reconciling a drifted draft by overriding to Standard with a valid trimmed reason also allows activation.
+        $driftedOverride = Project::factory()->create([
+            'key' => 'DRFT2',
+            'name' => 'Legacy Overridden Project',
+            'manager_id' => $pm->id,
+            'created_by' => $admin->id,
+            'team_size' => 5,
+            'duration_weeks' => 8,
+            'has_external_customer' => true,
+            'requires_contract' => true,
+            'criticality' => ProjectCriticality::High,
+            'suggested_profile' => ProjectProfile::Standard,
+            'profile' => ProjectProfile::Standard,
+            'profile_override_reason' => null,
+            'status' => ProjectStatus::Draft,
+            'activated_at' => null,
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('projects.activate', $driftedOverride))
+            ->assertSessionHasErrors('activation');
+
+        $this->actingAs($admin)
+            ->patch(route('projects.profile.update', $driftedOverride), [
+                'profile' => ProjectProfile::Standard->value,
+                'profile_override_reason' => '  Approved phased governance waiver.  ',
+            ])
+            ->assertRedirect(route('projects.show', $driftedOverride));
+
+        $driftedOverride->refresh();
+        $this->assertSame(ProjectProfile::Formal, $driftedOverride->suggested_profile);
+        $this->assertSame(ProjectProfile::Standard, $driftedOverride->profile);
+        $this->assertSame('Approved phased governance waiver.', $driftedOverride->profile_override_reason);
+
+        $this->actingAs($admin)
+            ->patch(route('projects.activate', $driftedOverride))
+            ->assertRedirect(route('projects.show', $driftedOverride));
+        $this->assertSame(ProjectStatus::Active, $driftedOverride->fresh()->status);
     }
 }

@@ -51,9 +51,16 @@ class ProjectController extends Controller
             || $filters['criticality'] !== ''
             || $filters['sort'] !== 'updated_desc';
 
+        $profileEvaluations = [];
+
+        foreach ($projects->getCollection() as $project) {
+            $profileEvaluations[$project->id] = $this->profileService->evaluateProject($project);
+        }
+
         return view('projects.index', [
             'user' => $user,
             'projects' => $projects,
+            'profileEvaluations' => $profileEvaluations,
             'filters' => $filters,
             'hasActiveFilters' => $hasActiveFilters,
             'statuses' => ProjectStatus::cases(),

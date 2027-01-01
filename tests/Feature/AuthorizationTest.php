@@ -391,4 +391,24 @@ class AuthorizationTest extends TestCase
         // Invalid role specification fails closed.
         $this->actingAs($admin)->get('/_test/invalid-role')->assertForbidden();
     }
+
+    public function test_developer_and_qa_remain_restricted_to_memberships_even_if_referenced_as_leads(): void
+    {
+        foreach ([UserRole::Developer, UserRole::QA] as $role) {
+            $user = User::factory()->role($role)->create();
+            $project = Project::factory()->standard()->create([
+                'manager_id' => $user->id,
+                'product_owner_id' => $user->id,
+                'created_by' => $user->id,
+            ]);
+
+            $this->assertFalse($user->can('view', $project));
+            $this->assertFalse($user->can('update', $project));
+            $this->assertFalse($user->can('activate', $project));
+            $this->assertFalse($user->can('manageMembers', $project));
+            $this->assertFalse(
+                Project::query()->accessibleBy($user)->whereKey($project->id)->exists()
+            );
+        }
+    }
 }
