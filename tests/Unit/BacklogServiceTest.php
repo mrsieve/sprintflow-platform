@@ -11,6 +11,7 @@ use App\Models\WorkItem;
 use App\Services\BacklogService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class BacklogServiceTest extends TestCase
@@ -168,5 +169,61 @@ class BacklogServiceTest extends TestCase
         $this->assertSame(1, $result['epicGroups'][0]['matchingChildrenCount']);
         $this->assertSame([$urgentChild->id], $result['epicGroups'][0]['items']->pluck('id')->all());
         $this->assertTrue($result['standaloneItems']->isEmpty());
+    }
+
+    public function test_reorder_persists_positions_only_for_changed_items_and_preserves_parent_id(): void
+    {
+        $project = Project::factory()->active()->create(['key' => 'ORD']);
+        $epic = WorkItem::factory()->forProject($project)->epic()->create(['title' => 'Parent Epic']);
+        $first = WorkItem::factory()->forProject($project)->story()->withParent($epic)->create(['backlog_position' => 1]);
+        $second = WorkItem::factory()->forProject($project)->story()->withParent($epic)->create(['backlog_position' => 2]);
+        $third = WorkItem::factory()->forProject($project)->task()->withParent($epic)->create(['backlog_position' => 3]);
+
+        $positions = $this->service->reorder($project, 'epic_children', $epic->id, [
+            $first->id,
+            $third->id,
+            $second->id,
+        ]);
+
+        $this->assertSame([
+            ['id' => $first->id, 'backlog_position' => 1],
+            ['id' => $third->id, 'backlog_position' => 2],
+            ['id' => $second->id, 'backlog_position' => 3],
+        ], $positions);
+
+        $this->assertSame(1, $first->fresh()->backlog_position);
+        $this->assertSame(3, $second->fresh()->backlog_position);
+        $this->assertSame(2, $third->fresh()->backlog_position);
+        $this->assertSame($epic->id, $first->fresh()->parent_id);
+        $this->assertSame($epic->id, $second->fresh()->parent_id);
+        $this->assertSame($epic->id, $third->fresh()->parent_id);
+    }
+
+    public function test_reorder_rejects_partial_lists_and_cross_project_items_without_mutation(): void
+    {
+        $projectA = Project::factory()->active()->create(['key' => 'RPA']);
+        $projectB = Project::factory()->active()->create(['key' => 'RPB']);
+
+        $itemA1 = WorkItem::factory()->forProject($projectA)->story()->create(['backlog_position' => 1]);
+        $itemA2 = WorkItem::factory()->forProject($projectA)->story()->create(['backlog_position' => 2]);
+        $itemB1 = WorkItem::factory()->forProject($projectB)->story()->create(['backlog_position' => 1]);
+
+        try {
+            $this->service->reorder($projectA, 'standalone', null, [$itemA2->id]);
+            $this->fail('Expected ValidationException for partial reorder list.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('item_ids', $e->errors());
+        }
+
+        try {
+            $this->service->reorder($projectA, 'standalone', null, [$itemA2->id, $itemB1->id]);
+            $this->fail('Expected ValidationException for cross-project item ID.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('item_ids', $e->errors());
+        }
+
+        $this->assertSame(1, $itemA1->fresh()->backlog_position);
+        $this->assertSame(2, $itemA2->fresh()->backlog_position);
+        $this->assertSame(1, $itemB1->fresh()->backlog_position);
     }
 }

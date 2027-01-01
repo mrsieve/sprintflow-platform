@@ -34,6 +34,8 @@
     $resetUrl = $currentProject
         ? route('backlog.index', ['project' => $currentProject->key])
         : route('backlog.index');
+
+    $canReorderEpics = $canReorderBacklog && count($epicGroups) > 1;
 @endphp
 
 @section('title', ($currentProject ? $currentProject->key.' Backlog' : 'Backlog').' - '.config('app.name', 'SprintFlow'))
@@ -331,8 +333,30 @@
                 </x-empty-state>
             </x-card>
         @else
+            @if ($currentProject === null)
+                <x-alert variant="info" class="mb-4">
+                    Select a specific project to reorder backlog items.
+                </x-alert>
+            @elseif ($canReorderRole && $hasActiveFilters)
+                <x-alert variant="info" class="mb-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span>Clear search and filters to reorder backlog items.</span>
+                        <a
+                            href="{{ $resetUrl }}"
+                            class="shrink-0 font-semibold text-primary underline hover:text-primary-hover focus:outline-none focus:ring-2 focus:ring-blue-200"
+                        >
+                            Reset Filters
+                        </a>
+                    </div>
+                </x-alert>
+            @endif
+
             <div
                 class="space-y-4"
+                @if ($canReorderBacklog)
+                    data-backlog-reorder-root
+                    data-reorder-url="{{ route('projects.backlog.reorder', $currentProject) }}"
+                @endif
                 x-data="{
                     collapsed: {},
                     epicIds: @js($allEpicIds),
@@ -386,19 +410,40 @@
                 </div>
 
                 {{-- Epic Groups --}}
+                <div
+                    class="space-y-4"
+                    @if ($canReorderEpics)
+                        data-backlog-sortable-group="epics"
+                    @endif
+                >
                 @foreach ($epicGroups as $group)
                     @php
                         $epic = $group['epic'];
                         $epicProject = $epic->project;
                         $epicItems = $group['items'];
                         $epicDetailUrl = route('projects.work-items.detail', [$epicProject, $epic]);
+                        $canReorderEpicChildren = $canReorderBacklog && $epicItems->count() > 1;
                     @endphp
                     <section
                         data-epic-id="{{ $epic->id }}"
+                        data-work-item-id="{{ $epic->id }}"
+                        data-backlog-position="{{ $epic->backlog_position ?? '' }}"
                         class="overflow-hidden rounded-xl border border-border bg-surface shadow-xs"
                     >
                         <div class="flex flex-col gap-3 border-b border-indigo-100/80 bg-indigo-50/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                             <div class="flex min-w-0 flex-1 items-center gap-2.5">
+                                @if ($canReorderEpics)
+                                    <button
+                                        type="button"
+                                        data-drag-handle="epic"
+                                        title="Drag to reorder or use ArrowUp/ArrowDown"
+                                        aria-label="Reorder Epic {{ $epic->item_key }}. Use ArrowUp and ArrowDown keys to move."
+                                        class="inline-flex h-7 w-7 shrink-0 cursor-grab items-center justify-center rounded-md text-slate-400 transition-colors duration-150 hover:bg-surface hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-blue-200 active:cursor-grabbing"
+                                    >
+                                        <i data-lucide="grip-vertical" class="h-4 w-4" aria-hidden="true"></i>
+                                    </button>
+                                @endif
+
                                 <button
                                     type="button"
                                     @click="toggle({{ $epic->id }})"
@@ -465,7 +510,14 @@
                             </div>
                         </div>
 
-                        <div x-show="!isCollapsed({{ $epic->id }})" class="divide-y divide-border">
+                        <div
+                            x-show="!isCollapsed({{ $epic->id }})"
+                            class="divide-y divide-border"
+                            @if ($canReorderEpicChildren)
+                                data-backlog-sortable-group="epic_children"
+                                data-parent-id="{{ $epic->id }}"
+                            @endif
+                        >
                             @if ($epicItems->isEmpty())
                                 <div class="px-5 py-4 text-xs italic text-text-secondary">
                                     @if ($group['matchesEpicDirectly'] && $group['totalChildrenCount'] === 0)
@@ -481,15 +533,20 @@
                                     @include('backlog.partials.item-row', [
                                         'item' => $childItem,
                                         'showProject' => $showProjectChip,
+                                        'canDrag' => $canReorderEpicChildren,
                                     ])
                                 @endforeach
                             @endif
                         </div>
                     </section>
                 @endforeach
+                </div>
 
                 {{-- Standalone Items (No Epic) --}}
                 @if ($standaloneItems->isNotEmpty())
+                    @php
+                        $canReorderStandalone = $canReorderBacklog && $standaloneItems->count() > 1;
+                    @endphp
                     <section class="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
                         <div class="flex items-center justify-between gap-3 border-b border-border bg-background/80 px-4 py-3 sm:px-5">
                             <div class="flex items-center gap-2">
@@ -503,11 +560,17 @@
                             </span>
                         </div>
 
-                        <div class="divide-y divide-border">
+                        <div
+                            class="divide-y divide-border"
+                            @if ($canReorderStandalone)
+                                data-backlog-sortable-group="standalone"
+                            @endif
+                        >
                             @foreach ($standaloneItems as $standaloneItem)
                                 @include('backlog.partials.item-row', [
                                     'item' => $standaloneItem,
                                     'showProject' => $showProjectChip,
+                                    'canDrag' => $canReorderStandalone,
                                 ])
                             @endforeach
                         </div>

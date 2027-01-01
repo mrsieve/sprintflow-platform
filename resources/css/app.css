@@ -32,6 +32,18 @@
     display: none !important;
 }
 
+.backlog-drag-ghost {
+    opacity: 0.55;
+    background-color: #eff6ff;
+    outline: 2px dashed #2563eb;
+    outline-offset: -2px;
+}
+
+.backlog-drag-chosen {
+    box-shadow: 0 10px 15px -3px rgba(15, 23, 42, 0.12), 0 4px 6px -4px rgba(15, 23, 42, 0.08);
+    z-index: 10;
+}
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation-duration: 0.01ms !important;

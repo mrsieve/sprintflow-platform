@@ -1,5 +1,6 @@
 import './bootstrap';
 import Alpine from 'alpinejs';
+import { initBacklogOrdering } from './backlog-ordering';
 import {
     AlertCircle,
     AlertTriangle,
@@ -29,6 +30,7 @@ import {
     FolderOpen,
     FolderPlus,
     Gauge,
+    GripVertical,
     Inbox,
     Info,
     Kanban,
@@ -89,6 +91,7 @@ const icons = {
     FolderOpen,
     FolderPlus,
     Gauge,
+    GripVertical,
     Inbox,
     Info,
     Kanban,
@@ -123,6 +126,7 @@ const icons = {
 
 document.addEventListener('DOMContentLoaded', () => {
     createIcons({ icons });
+    initBacklogOrdering();
 });
 
 window.Alpine = Alpine;
