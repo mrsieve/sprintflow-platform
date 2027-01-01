@@ -63,6 +63,12 @@
 @endsection
 
 @section('content')
+    @error('member')
+        <x-alert variant="error" class="mb-6" :dismissible="true">
+            {{ $message }}
+        </x-alert>
+    @enderror
+
     {{-- Selected Project Summary and Leadership --}}
     @if ($currentProject)
         @php

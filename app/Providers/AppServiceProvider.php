@@ -6,9 +6,11 @@ use App\Enums\UserRole;
 use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\User;
+use App\Models\WorkItem;
 use App\Policies\ProjectMemberPolicy;
 use App\Policies\ProjectPolicy;
 use App\Policies\UserPolicy;
+use App\Policies\WorkItemPolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -41,6 +43,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Project::class, ProjectPolicy::class);
         Gate::policy(ProjectMember::class, ProjectMemberPolicy::class);
         Gate::policy(User::class, UserPolicy::class);
+        Gate::policy(WorkItem::class, WorkItemPolicy::class);
 
         Gate::define('access-admin', static fn (User $user): bool => $user->isAdmin());
         Gate::define('manage-users', static fn (User $user): bool => $user->isAdmin());
