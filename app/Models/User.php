@@ -105,6 +105,30 @@ class User extends Authenticatable
             ->withTimestamps();
     }
 
+    /**
+     * @return HasMany<WorkItem, $this>
+     */
+    public function reportedWorkItems(): HasMany
+    {
+        return $this->hasMany(WorkItem::class, 'reporter_id');
+    }
+
+    /**
+     * @return HasMany<WorkItem, $this>
+     */
+    public function assignedWorkItems(): HasMany
+    {
+        return $this->hasMany(WorkItem::class, 'assignee_id');
+    }
+
+    /**
+     * @return HasMany<WorkItem, $this>
+     */
+    public function blockedWorkItems(): HasMany
+    {
+        return $this->hasMany(WorkItem::class, 'blocked_owner_id');
+    }
+
     public function initials(): string
     {
         return collect(preg_split('/\s+/', trim($this->name)) ?: [])

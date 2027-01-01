@@ -112,6 +112,12 @@
         </x-alert>
     @enderror
 
+    @error('member')
+        <x-alert variant="error" class="mb-6" :dismissible="true">
+            {{ $message }}
+        </x-alert>
+    @enderror
+
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {{-- Main Details Column --}}
         <div class="space-y-6 lg:col-span-2">

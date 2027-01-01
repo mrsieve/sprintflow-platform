@@ -6,6 +6,7 @@ use App\Enums\ProjectCriticality;
 use App\Enums\ProjectProfile;
 use App\Enums\ProjectStatus;
 use App\Enums\UserRole;
+use App\Enums\WorkItemType;
 use Database\Factories\ProjectFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -118,6 +119,23 @@ class Project extends Model
         return $this->belongsToMany(User::class, 'project_members')
             ->withPivot(['added_by', 'joined_at'])
             ->withTimestamps();
+    }
+
+    /**
+     * @return HasMany<WorkItem, $this>
+     */
+    public function workItems(): HasMany
+    {
+        return $this->hasMany(WorkItem::class);
+    }
+
+    /**
+     * @return HasMany<WorkItem, $this>
+     */
+    public function epics(): HasMany
+    {
+        return $this->hasMany(WorkItem::class)
+            ->where('type', WorkItemType::Epic->value);
     }
 
     public function isDraft(): bool

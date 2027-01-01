@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Enums\UserRole;
+use App\Enums\WorkItemStatus;
 use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\User;
+use App\Models\WorkItem;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
@@ -191,15 +193,55 @@ class ProjectMemberService
      * Remove a member from the given project without deleting the user account
      * or altering project ownership (manager_id / product_owner_id / created_by).
      *
-     * Note: Validation for assigned work items is deferred to SF-201 once the
-     * work_items table is introduced.
+     * Blocks removal when the user still has unfinished, non-deleted assigned
+     * work items or active blocked ownership within this project. Completed and
+     * soft-deleted work items remain preserved for historical attribution.
+     *
+     * @throws ValidationException
      */
     public function removeMember(Project $project, ProjectMember $membership): string
     {
         abort_if($membership->project_id !== $project->id, 404);
 
-        return DB::transaction(static function () use ($membership): string {
+        return DB::transaction(static function () use ($project, $membership): string {
             $memberName = $membership->user?->name ?? 'Member';
+
+            $unfinishedAssignedCount = WorkItem::query()
+                ->where('project_id', $project->id)
+                ->where('assignee_id', $membership->user_id)
+                ->where('status', '!=', WorkItemStatus::Done->value)
+                ->count();
+
+            $activeBlockedOwnerCount = WorkItem::query()
+                ->where('project_id', $project->id)
+                ->where('is_blocked', true)
+                ->where('blocked_owner_id', $membership->user_id)
+                ->count();
+
+            if ($unfinishedAssignedCount > 0 || $activeBlockedOwnerCount > 0) {
+                $reasons = [];
+
+                if ($unfinishedAssignedCount > 0) {
+                    $label = $unfinishedAssignedCount === 1
+                        ? '1 unfinished assigned work item'
+                        : "{$unfinishedAssignedCount} unfinished assigned work items";
+                    $reasons[] = $label;
+                }
+
+                if ($activeBlockedOwnerCount > 0) {
+                    $label = $activeBlockedOwnerCount === 1
+                        ? '1 active blocked item as responsible owner'
+                        : "{$activeBlockedOwnerCount} active blocked items as responsible owner";
+                    $reasons[] = $label;
+                }
+
+                $summary = implode(' and ', $reasons);
+
+                throw ValidationException::withMessages([
+                    'member' => "Cannot remove {$memberName} from {$project->key} while they still have {$summary} in this project. Reassign those work items first.",
+                ]);
+            }
+
             $membership->delete();
 
             return $memberName;

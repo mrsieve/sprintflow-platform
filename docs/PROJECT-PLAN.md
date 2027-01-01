@@ -14,12 +14,12 @@
 
 | Task | Description | Progress |
 |------|-------------|----------|
-| Task 1 | Foundation and Project Management | 9/10 |
+| Task 1 | Foundation and Project Management | 10/10 |
 | Task 2 | Backlog and Kanban Board | 0/10 |
 | Task 3 | Sprint and Bug Management | 0/10 |
 | Task 4 | Extensions and Final Delivery | 0/10 |
 
-Overall Progress: 9/40
+Overall Progress: 10/40
 
 ## 3. Ticket Status
 
@@ -205,7 +205,10 @@ Acceptance Criteria:
 - Project memberships are enforced.
 - Lite projects hide sprint functionality.
 
-## [R] SF-110: Task 1 Testing and Review
+## [x] SF-110: Task 1 Testing and Review
+
+- Merged into main (commit `1a56adc`).
+- PR #10 review history: `sall-coder` commented and `bolphanny` approved.
 
 - Review authentication.
 - Review permissions.
@@ -224,7 +227,7 @@ Acceptance Criteria:
 
 Total Tickets: 10
 
-## [ ] SF-201: Work Item Foundation
+## [R] SF-201: Work Item Foundation
 
 - Create work_items migration.
 - Create WorkItem model.
