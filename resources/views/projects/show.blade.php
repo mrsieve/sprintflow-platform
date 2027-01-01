@@ -70,6 +70,19 @@
                 <span>Back to Projects</span>
             </x-button>
 
+            @can('activate', $project)
+                <x-button
+                    variant="secondary"
+                    size="sm"
+                    x-data
+                    @click="$dispatch('open-modal', 'activate-project')"
+                    class="border-green-200 bg-green-50 text-green-700 hover:bg-green-100 focus:ring-green-200"
+                >
+                    <i data-lucide="rocket" class="h-4 w-4" aria-hidden="true"></i>
+                    <span>Activate Project</span>
+                </x-button>
+            @endcan
+
             @can('update', $project)
                 <x-button size="sm" :href="route('projects.edit', $project)">
                     <i data-lucide="pencil" class="h-4 w-4" aria-hidden="true"></i>
@@ -93,6 +106,12 @@
 @endsection
 
 @section('content')
+    @error('activation')
+        <x-alert variant="error" class="mb-6" :dismissible="true">
+            {{ $message }}
+        </x-alert>
+    @enderror
+
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {{-- Main Details Column --}}
         <div class="space-y-6 lg:col-span-2">
@@ -319,7 +338,14 @@
                         </div>
                         <div class="flex items-center justify-between gap-2">
                             <dt class="text-text-secondary">Assigned Members</dt>
-                            <dd class="font-medium tabular-nums text-text-primary">{{ $project->memberships_count }}</dd>
+                            <dd class="font-medium tabular-nums text-text-primary">
+                                <a
+                                    href="{{ route('members.index', ['project' => $project->key]) }}"
+                                    class="text-primary hover:underline"
+                                >
+                                    {{ $project->memberships_count }}
+                                </a>
+                            </dd>
                         </div>
                         <div class="flex items-center justify-between gap-2">
                             <dt class="text-text-secondary">Created By</dt>
@@ -334,6 +360,87 @@
                             <dd class="font-medium tabular-nums text-text-primary">{{ $project->updated_at?->format('Y-m-d H:i') }}</dd>
                         </div>
                     </dl>
+                </div>
+            </x-card>
+
+            @php
+                $canManageProjectMembers = Gate::allows('manageMembers', $project);
+                $memberRoleVariant = static fn (\App\Enums\UserRole $role): string => match ($role) {
+                    \App\Enums\UserRole::Admin => 'indigo',
+                    \App\Enums\UserRole::ProjectManager => 'primary',
+                    \App\Enums\UserRole::ProductOwner => 'info',
+                    \App\Enums\UserRole::Developer => 'success',
+                    \App\Enums\UserRole::QA => 'warning',
+                };
+            @endphp
+            <x-card title="Project Members" :subtitle="$project->memberships_count.' assigned (planned team size: '.$project->team_size.')'">
+                @can('manageMembers', $project)
+                    <x-slot:actions>
+                        <x-button
+                            variant="secondary"
+                            size="sm"
+                            x-data
+                            @click="$dispatch('open-modal', 'add-project-member')"
+                        >
+                            <i data-lucide="user-plus" class="h-4 w-4" aria-hidden="true"></i>
+                            <span>Add</span>
+                        </x-button>
+                    </x-slot:actions>
+                @endcan
+
+                @if ($projectMembers->isEmpty())
+                    <div class="rounded-lg border border-dashed border-border bg-background/50 px-4 py-5 text-center">
+                        <p class="text-sm font-medium text-text-primary">No members assigned yet</p>
+                        <p class="mt-1 text-xs text-text-secondary">
+                            Explicit project memberships will appear here.
+                        </p>
+                    </div>
+                @else
+                    <ul class="divide-y divide-border">
+                        @foreach ($projectMembers as $membership)
+                            @php $memberUser = $membership->user; @endphp
+                            @if ($memberUser)
+                                <li class="flex items-center justify-between gap-2.5 py-2.5 first:pt-0 last:pb-0">
+                                    <div class="flex min-w-0 items-center gap-2.5">
+                                        <x-avatar :user="$memberUser" size="sm" tone="primary" />
+                                        <div class="min-w-0">
+                                            <p class="truncate text-sm font-medium text-text-primary">{{ $memberUser->name }}</p>
+                                            <p class="truncate text-xs text-text-secondary">{{ $memberUser->email }}</p>
+                                        </div>
+                                    </div>
+                                    <div class="flex shrink-0 items-center gap-1.5">
+                                        <x-badge :variant="$memberRoleVariant($memberUser->role)" size="sm">
+                                            {{ $memberUser->role->label() }}
+                                        </x-badge>
+                                        @can('delete', $membership)
+                                            <button
+                                                type="button"
+                                                title="Remove member"
+                                                aria-label="Remove {{ $memberUser->name }} from {{ $project->key }}"
+                                                x-data
+                                                @click="$dispatch('prepare-remove-member', {
+                                                    url: @js(route('projects.members.destroy', [$project, $membership])),
+                                                    name: @js($memberUser->name),
+                                                    email: @js($memberUser->email),
+                                                    projectKey: @js($project->key)
+                                                }); $dispatch('open-modal', 'remove-project-member')"
+                                                class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-surface text-text-secondary transition-colors duration-150 hover:border-red-200 hover:bg-red-50 hover:text-danger focus:outline-none focus:ring-2 focus:ring-red-200"
+                                            >
+                                                <i data-lucide="user-minus" class="h-3.5 w-3.5" aria-hidden="true"></i>
+                                            </button>
+                                        @endcan
+                                    </div>
+                                </li>
+                            @endif
+                        @endforeach
+                    </ul>
+                @endif
+
+                <div class="mt-4 border-t border-border pt-3.5">
+                    <x-button variant="secondary" size="sm" :href="route('members.index', ['project' => $project->key])" class="w-full">
+                        <i data-lucide="users" class="h-4 w-4" aria-hidden="true"></i>
+                        <span>{{ $project->memberships_count > 6 ? 'View All Members ('.$project->memberships_count.')' : 'Manage Members' }}</span>
+                    </x-button>
                 </div>
             </x-card>
         </div>
@@ -470,6 +577,90 @@
                 </x-slot:footer>
             </x-modal>
         </div>
+    @endpush
+@endcan
+
+@can('activate', $project)
+    @if ($activationChecklist !== null)
+        @push('modals')
+            <div x-data="{ activating: false }" @pageshow.window="activating = false">
+                <x-modal name="activate-project" title="Activate Project" maxWidth="max-w-lg">
+                    <p class="text-sm text-text-secondary">
+                        Review the readiness checklist before activating
+                        <span class="font-semibold text-text-primary">{{ $project->name }}</span>
+                        (<span class="font-semibold text-text-primary">{{ $project->key }}</span>).
+                    </p>
+
+                    <ul class="mt-4 space-y-2">
+                        @foreach ($activationChecklist['checks'] as $check)
+                            <li class="flex items-start gap-2.5 rounded-lg border px-3 py-2 text-xs {{ $check['passed'] ? 'border-green-200 bg-green-50/70 text-green-800' : 'border-red-200 bg-red-50/70 text-red-800' }}">
+                                <i
+                                    data-lucide="{{ $check['passed'] ? 'check-circle-2' : 'alert-circle' }}"
+                                    class="mt-0.5 h-4 w-4 shrink-0 {{ $check['passed'] ? 'text-success' : 'text-danger' }}"
+                                    aria-hidden="true"
+                                ></i>
+                                <div class="min-w-0">
+                                    <p class="font-semibold">{{ $check['label'] }}</p>
+                                    <p class="mt-0.5 opacity-90">{{ $check['message'] }}</p>
+                                </div>
+                            </li>
+                        @endforeach
+                    </ul>
+
+                    <div class="mt-4 flex items-center justify-between rounded-lg border border-border bg-background/70 px-3.5 py-2.5 text-xs">
+                        <span class="font-medium text-text-secondary">Assigned Members</span>
+                        <span class="font-semibold tabular-nums text-text-primary">
+                            {{ $activationChecklist['assigned_members_count'] }} {{ $activationChecklist['assigned_members_count'] === 1 ? 'member' : 'members' }}
+                        </span>
+                    </div>
+
+                    @if ($activationChecklist['assigned_members_count'] === 0)
+                        <p class="mt-2 text-xs text-text-secondary">
+                            No explicit members are assigned yet. You can activate this project now and add members at any time.
+                        </p>
+                    @endif
+
+                    <x-slot:footer>
+                        <x-button variant="secondary" @click="$dispatch('close-modal', 'activate-project')">
+                            Cancel
+                        </x-button>
+
+                        <form method="POST" action="{{ route('projects.activate', $project) }}" @submit="activating = true">
+                            @csrf
+                            @method('PATCH')
+                            <button
+                                type="submit"
+                                :disabled="activating || ! @js($activationChecklist['can_activate'])"
+                                @disabled(! $activationChecklist['can_activate'])
+                                class="inline-flex items-center justify-center gap-2 rounded-lg bg-success px-4 py-2 text-sm font-medium text-white shadow-xs transition-colors duration-150 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-300 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                                <span x-show="!activating" class="inline-flex items-center gap-1.5">
+                                    <i data-lucide="rocket" class="h-4 w-4" aria-hidden="true"></i>
+                                    <span>Confirm Activation</span>
+                                </span>
+                                <span x-show="activating" x-cloak class="inline-flex items-center gap-1.5">
+                                    <i data-lucide="loader-2" class="h-4 w-4 animate-spin" aria-hidden="true"></i>
+                                    <span>Activating...</span>
+                                </span>
+                            </button>
+                        </form>
+                    </x-slot:footer>
+                </x-modal>
+            </div>
+        @endpush
+    @endif
+@endcan
+
+@can('manageMembers', $project)
+    @push('modals')
+        @include('members.partials.add-member-modal', [
+            'project' => $project,
+            'eligibleUsers' => $eligibleUsers,
+            'returnTo' => 'project',
+        ])
+        @include('members.partials.remove-member-modal', [
+            'returnTo' => 'project',
+        ])
     @endpush
 @endcan
 

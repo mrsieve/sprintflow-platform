@@ -12,6 +12,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ProjectService
 {
@@ -276,6 +277,152 @@ class ProjectService
         }
 
         return null;
+    }
+
+    /**
+     * Evaluate whether a Draft project meets all requirements for activation.
+     *
+     * Explicit project_members rows are not required to activate a project
+     * because the project already references an assigned manager_id.
+     *
+     * @return array{
+     *     checks: list<array{key: string, label: string, passed: bool, message: string}>,
+     *     missing_reasons: list<string>,
+     *     can_activate: bool,
+     *     assigned_members_count: int
+     * }
+     */
+    public function activationChecklist(Project $project): array
+    {
+        $project->loadMissing('manager:id,name,is_active');
+
+        $assignedMembersCount = isset($project->memberships_count)
+            ? (int) $project->memberships_count
+            : $project->memberships()->count();
+
+        $isDraft = $project->isDraft();
+        $hasRequiredDetails = trim((string) $project->key) !== ''
+            && trim((string) $project->name) !== ''
+            && trim((string) $project->objective) !== '';
+        $hasValidSizing = $project->team_size >= 1 && $project->duration_weeks >= 1;
+        $hasValidDates = $project->end_date === null
+            || ($project->start_date !== null && $project->end_date->greaterThanOrEqualTo($project->start_date));
+        $hasActiveManager = $project->manager !== null && $project->manager->is_active;
+
+        $hasValidEnums = $project->criticality instanceof ProjectCriticality
+            && $project->suggested_profile instanceof ProjectProfile
+            && $project->profile instanceof ProjectProfile;
+        $isOverridden = $hasValidEnums && $project->profile !== $project->suggested_profile;
+        $hasValidOverrideReason = ! $isOverridden
+            || trim((string) $project->profile_override_reason) !== '';
+        $hasValidProfile = $hasValidEnums && $hasValidOverrideReason;
+
+        $checks = [
+            [
+                'key' => 'is_draft',
+                'label' => 'Project status is Draft',
+                'passed' => $isDraft,
+                'message' => $isDraft
+                    ? 'Ready to transition from Draft to Active.'
+                    : 'Only Draft projects can be activated.',
+            ],
+            [
+                'key' => 'has_required_details',
+                'label' => 'Required project details provided',
+                'passed' => $hasRequiredDetails,
+                'message' => $hasRequiredDetails
+                    ? 'Key, name, and objective are set.'
+                    : 'Project key, name, and objective are required before activation.',
+            ],
+            [
+                'key' => 'has_valid_sizing',
+                'label' => 'Valid team size and duration',
+                'passed' => $hasValidSizing,
+                'message' => $hasValidSizing
+                    ? "Team size {$project->team_size} and duration {$project->duration_weeks} ".($project->duration_weeks === 1 ? 'week.' : 'weeks.')
+                    : 'Team size and duration in weeks must both be greater than zero.',
+            ],
+            [
+                'key' => 'has_valid_dates',
+                'label' => 'Consistent project schedule dates',
+                'passed' => $hasValidDates,
+                'message' => $hasValidDates
+                    ? ($project->start_date && $project->end_date
+                        ? "Planned from {$project->start_date->format('Y-m-d')} to {$project->end_date->format('Y-m-d')}."
+                        : ($project->start_date ? "Starts {$project->start_date->format('Y-m-d')}." : 'No schedule dates required.'))
+                    : 'A start date is required and must be on or before the end date.',
+            ],
+            [
+                'key' => 'has_active_manager',
+                'label' => 'Active Project Manager assigned',
+                'passed' => $hasActiveManager,
+                'message' => $hasActiveManager
+                    ? "Managed by {$project->manager->name}."
+                    : 'An active Project Manager must be assigned before activation.',
+            ],
+            [
+                'key' => 'has_valid_profile',
+                'label' => 'Valid project profile configuration',
+                'passed' => $hasValidProfile,
+                'message' => $hasValidProfile
+                    ? ($isOverridden
+                        ? "{$project->profile->label()} profile (override reason recorded)."
+                        : "{$project->profile->label()} profile.")
+                    : (! $hasValidEnums
+                        ? 'Project criticality, suggested profile, and selected profile must be valid.'
+                        : 'An override reason is required when the selected profile differs from the suggested profile.'),
+            ],
+        ];
+
+        $missingReasons = array_values(array_map(
+            static fn (array $check): string => $check['message'],
+            array_filter($checks, static fn (array $check): bool => ! $check['passed'])
+        ));
+
+        return [
+            'checks' => $checks,
+            'missing_reasons' => $missingReasons,
+            'can_activate' => count($missingReasons) === 0,
+            'assigned_members_count' => $assignedMembersCount,
+        ];
+    }
+
+    /**
+     * Activate a Draft project after locking and validating required fields.
+     *
+     * @throws ValidationException
+     */
+    public function activate(User $actor, Project $project): Project
+    {
+        return DB::transaction(function () use ($project): Project {
+            /** @var Project $lockedProject */
+            $lockedProject = Project::query()
+                ->whereKey($project->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $lockedProject->load(['manager:id,name,is_active'])->loadCount('memberships');
+
+            $checklist = $this->activationChecklist($lockedProject);
+
+            if (! $lockedProject->isDraft()) {
+                throw ValidationException::withMessages([
+                    'activation' => 'Only Draft projects can be activated.',
+                ]);
+            }
+
+            if (! $checklist['can_activate']) {
+                throw ValidationException::withMessages([
+                    'activation' => implode(' ', $checklist['missing_reasons']),
+                ]);
+            }
+
+            $lockedProject->status = ProjectStatus::Active;
+            $lockedProject->activated_at = now();
+            $lockedProject->save();
+
+            return $lockedProject->refresh();
+        });
     }
 
     /**

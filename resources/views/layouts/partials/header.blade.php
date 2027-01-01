@@ -19,6 +19,9 @@
     <div class="flex shrink-0 items-center gap-2 sm:gap-3">
         {{-- Current Project Selector --}}
         @if ($accessibleProjects->isNotEmpty())
+            @php
+                $selectorRoute = request()->routeIs('members.*') ? 'members.index' : 'dashboard';
+            @endphp
             <x-dropdown align="right" width="w-64">
                 <x-slot:trigger>
                     <button
@@ -44,7 +47,7 @@
                 </div>
 
                 <a
-                    href="{{ route('dashboard') }}"
+                    href="{{ route($selectorRoute) }}"
                     class="flex items-center justify-between gap-2 px-3 py-2 text-sm transition-colors duration-150 hover:bg-background {{ $currentProject === null ? 'bg-blue-50/70 font-medium text-primary' : 'text-text-primary' }}"
                 >
                     <span class="truncate">All Projects</span>
@@ -61,7 +64,7 @@
                             $isSelected = $currentProject && $currentProject->id === $project->id;
                         @endphp
                         <a
-                            href="{{ route('dashboard', ['project' => $project->key]) }}"
+                            href="{{ route($selectorRoute, ['project' => $project->key]) }}"
                             class="flex items-center justify-between gap-2 px-3 py-2 text-sm transition-colors duration-150 hover:bg-background {{ $isSelected ? 'bg-blue-50/70 font-medium text-primary' : 'text-text-primary' }}"
                         >
                             <span class="min-w-0">

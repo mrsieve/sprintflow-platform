@@ -5,12 +5,14 @@ namespace App\Http\Controllers;
 use App\Enums\ProjectCriticality;
 use App\Enums\ProjectProfile;
 use App\Enums\ProjectStatus;
+use App\Http\Requests\Project\ActivateProjectRequest;
 use App\Http\Requests\Project\OverrideProjectProfileRequest;
 use App\Http\Requests\Project\StoreProjectRequest;
 use App\Http\Requests\Project\UpdateProjectRequest;
 use App\Models\Project;
 use App\Models\User;
 use App\Services\NavigationService;
+use App\Services\ProjectMemberService;
 use App\Services\ProjectProfileService;
 use App\Services\ProjectService;
 use Illuminate\Http\RedirectResponse;
@@ -23,6 +25,7 @@ class ProjectController extends Controller
     public function __construct(
         private readonly ProjectService $projectService,
         private readonly ProjectProfileService $profileService,
+        private readonly ProjectMemberService $memberService,
         private readonly NavigationService $navigationService
     ) {}
 
@@ -111,18 +114,26 @@ class ProjectController extends Controller
 
         $user = $request->user();
         $project->load([
-            'manager:id,name,email,role',
+            'manager:id,name,email,role,is_active',
             'productOwner:id,name,email,role',
             'creator:id,name,email,role',
         ])->loadCount('memberships');
 
         $accessibleProjects = $this->projectService->accessibleOptionsForUser($user);
+        $canManageMembers = Gate::allows('manageMembers', $project);
 
         return view('projects.show', [
             'user' => $user,
             'project' => $project,
             'profiles' => ProjectProfile::cases(),
             'profileEvaluation' => $this->profileService->evaluateProject($project),
+            'activationChecklist' => $project->isDraft()
+                ? $this->projectService->activationChecklist($project)
+                : null,
+            'projectMembers' => $this->memberService->membersForProject($project, 6),
+            'eligibleUsers' => $canManageMembers
+                ? $this->memberService->eligibleUsersForProject($project)
+                : collect(),
             'accessibleProjects' => $accessibleProjects,
             'currentProject' => $project,
             'navigationGroups' => $this->navigationService->forUser($user, $project, $accessibleProjects),
@@ -182,6 +193,17 @@ class ProjectController extends Controller
         return redirect()
             ->route('projects.show', $updated)
             ->with('success', $message);
+    }
+
+    public function activate(ActivateProjectRequest $request, Project $project): RedirectResponse
+    {
+        Gate::authorize('activate', $project);
+
+        $updated = $this->projectService->activate($request->user(), $project);
+
+        return redirect()
+            ->route('projects.show', $updated)
+            ->with('success', "Project {$updated->key} has been activated.");
     }
 
     public function destroy(Project $project): RedirectResponse
