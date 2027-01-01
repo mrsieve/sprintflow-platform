@@ -23,6 +23,21 @@
         \App\Enums\ProjectCriticality::Medium => 'warning',
         \App\Enums\ProjectCriticality::Low => 'neutral',
     };
+
+    $suggestedVariant = match ($project->suggested_profile) {
+        \App\Enums\ProjectProfile::Formal => 'indigo',
+        \App\Enums\ProjectProfile::Standard => 'primary',
+        \App\Enums\ProjectProfile::Lite => 'success',
+    };
+
+    $evaluatedVariant = match ($profileEvaluation['profile']) {
+        \App\Enums\ProjectProfile::Formal => 'indigo',
+        \App\Enums\ProjectProfile::Standard => 'primary',
+        \App\Enums\ProjectProfile::Lite => 'success',
+    };
+
+    $isProfileOverridden = $project->profile !== $project->suggested_profile;
+    $hasStoredSuggestionDrift = $project->suggested_profile !== $profileEvaluation['profile'];
 @endphp
 
 @section('title', $project->key.' - '.$project->name.' - '.config('app.name', 'SprintFlow'))
@@ -139,7 +154,21 @@
                 </dl>
             </x-card>
 
-            <x-card title="Project Attributes" subtitle="Delivery characteristics and profile metadata">
+            <x-card title="Project Attributes" subtitle="Delivery characteristics and profile recommendation">
+                @can('overrideProfile', $project)
+                    <x-slot:actions>
+                        <x-button
+                            variant="secondary"
+                            size="sm"
+                            x-data
+                            @click="$dispatch('open-modal', 'override-project-profile')"
+                        >
+                            <i data-lucide="sliders-horizontal" class="h-4 w-4" aria-hidden="true"></i>
+                            <span>Change Profile</span>
+                        </x-button>
+                    </x-slot:actions>
+                @endcan
+
                 <dl class="divide-y divide-border text-sm">
                     <div class="flex items-center justify-between gap-4 py-3 first:pt-0">
                         <dt class="flex items-center gap-2 text-text-secondary">
@@ -178,26 +207,65 @@
                             <i data-lucide="sliders-horizontal" class="h-4 w-4" aria-hidden="true"></i>
                             <span>Current Profile</span>
                         </dt>
-                        <dd>
+                        <dd class="flex flex-wrap items-center justify-end gap-1.5">
                             <x-badge :variant="$profileVariant" size="sm">
                                 {{ $project->profile->label() }}
                             </x-badge>
+                            @if ($isProfileOverridden)
+                                <x-badge variant="warning" size="sm">
+                                    Overridden
+                                </x-badge>
+                            @endif
                         </dd>
                     </div>
 
                     <div class="flex items-center justify-between gap-4 py-3 last:pb-0">
                         <dt class="text-text-secondary">Suggested Profile</dt>
-                        <dd class="font-medium text-text-primary">
-                            {{ $project->suggested_profile->label() }}
+                        <dd>
+                            <x-badge :variant="$suggestedVariant" size="sm">
+                                {{ $project->suggested_profile->label() }}
+                            </x-badge>
                         </dd>
                     </div>
                 </dl>
 
-                @if ($project->profile_override_reason)
-                    <div class="mt-4 rounded-lg border border-border bg-background/60 p-3.5 text-sm">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-text-secondary">Override Reason</p>
-                        <p class="mt-1 whitespace-pre-line text-text-primary">{{ $project->profile_override_reason }}</p>
+                @if ($hasStoredSuggestionDrift)
+                    <x-alert variant="info" class="mt-4 text-xs">
+                        Based on current project attributes, the recommended profile is <strong>{{ $profileEvaluation['label'] }}</strong>. Existing saved values are preserved until updated.
+                    </x-alert>
+                @endif
+
+                <div class="mt-4 rounded-lg border border-border bg-background/60 p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-text-secondary">
+                            Recommendation Explanation
+                        </p>
+                        <x-badge :variant="$evaluatedVariant" size="sm">
+                            {{ $profileEvaluation['label'] }}
+                        </x-badge>
                     </div>
+                    <p class="mt-1.5 text-sm text-text-primary">{{ $profileEvaluation['summary'] }}</p>
+                    <ul class="mt-2 space-y-1 text-xs text-text-secondary">
+                        @foreach ($profileEvaluation['reasons'] as $reason)
+                            <li class="flex items-start gap-2">
+                                <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden="true"></span>
+                                <span>{{ $reason }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+
+                @if ($project->profile_override_reason)
+                    <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50/70 p-3.5 text-sm">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-amber-800">Override Reason</p>
+                        <p class="mt-1 whitespace-pre-line text-amber-950">{{ $project->profile_override_reason }}</p>
+                    </div>
+                @endif
+
+                @if (! $project->supportsSprints())
+                    <x-alert variant="warning" class="mt-4 text-xs">
+                        Lite projects hide the Sprints page and prevent sprint operations.
+                    </x-alert>
                 @endif
             </x-card>
         </div>
@@ -271,6 +339,139 @@
         </div>
     </div>
 @endsection
+
+@can('overrideProfile', $project)
+    @push('modals')
+        @php
+            $modalRecommendedProfile = $profileEvaluation['profile']->value;
+            $modalSelectedProfile = (string) old('profile', $project->profile->value);
+            $modalOverrideReason = (string) old('profile_override_reason', $project->profile_override_reason ?? '');
+            $openProfileModalOnLoad = $errors->hasAny(['profile', 'profile_override_reason']);
+        @endphp
+        <div
+            x-data="{
+                submitting: false,
+                recommendedProfile: @js($modalRecommendedProfile),
+                selectedProfile: @js($modalSelectedProfile),
+                overrideReason: @js($modalOverrideReason),
+                get isOverride() {
+                    return this.selectedProfile !== this.recommendedProfile;
+                }
+            }"
+            @if ($openProfileModalOnLoad)
+                x-init="$nextTick(() => $dispatch('open-modal', 'override-project-profile'))"
+            @endif
+            @pageshow.window="submitting = false"
+        >
+            <x-modal name="override-project-profile" title="Change Project Profile" maxWidth="max-w-lg">
+                <form
+                    id="override-project-profile-form"
+                    method="POST"
+                    action="{{ route('projects.profile.update', $project) }}"
+                    novalidate
+                    @submit="submitting = true"
+                    class="space-y-4"
+                >
+                    @csrf
+                    @method('PATCH')
+
+                    <div class="rounded-lg border border-border bg-background/70 p-3.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-xs font-semibold uppercase tracking-wide text-text-secondary">
+                                Recommended Profile
+                            </span>
+                            <x-badge :variant="$evaluatedVariant" size="sm">
+                                {{ $profileEvaluation['label'] }}
+                            </x-badge>
+                        </div>
+                        <ul class="mt-2 space-y-1 text-xs text-text-secondary">
+                            @foreach ($profileEvaluation['reasons'] as $reason)
+                                <li class="flex items-start gap-2">
+                                    <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden="true"></span>
+                                    <span>{{ $reason }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+
+                    <div>
+                        <label for="modal-project-profile" class="block text-sm font-medium text-text-primary">
+                            Selected Profile <span class="text-danger" aria-hidden="true">*</span>
+                        </label>
+                        <select
+                            id="modal-project-profile"
+                            name="profile"
+                            x-model="selectedProfile"
+                            @error('profile') aria-invalid="true" aria-describedby="modal-project-profile-error" @enderror
+                            class="mt-1.5 block w-full rounded-lg border bg-surface px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 {{ $errors->has('profile') ? 'border-danger focus:border-danger focus:ring-red-200' : 'border-border focus:border-primary focus:ring-blue-200' }}"
+                        >
+                            @foreach ($profiles as $profileOption)
+                                <option value="{{ $profileOption->value }}" @selected($modalSelectedProfile === $profileOption->value)>
+                                    {{ $profileOption->label() }}{{ $profileOption->value === $modalRecommendedProfile ? ' (Recommended)' : '' }}
+                                </option>
+                            @endforeach
+                        </select>
+                        @error('profile')
+                            <p id="modal-project-profile-error" class="mt-1.5 text-xs font-medium text-danger" role="alert">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div x-show="isOverride" x-cloak>
+                        <label for="modal-override-reason" class="block text-sm font-medium text-text-primary">
+                            Override Reason <span class="text-danger" aria-hidden="true">*</span>
+                        </label>
+                        <textarea
+                            id="modal-override-reason"
+                            name="profile_override_reason"
+                            rows="3"
+                            maxlength="1000"
+                            x-model="overrideReason"
+                            :required="isOverride"
+                            placeholder="Explain why you are overriding the recommended profile."
+                            @error('profile_override_reason') aria-invalid="true" aria-describedby="modal-override-reason-error" @enderror
+                            class="mt-1.5 block w-full rounded-lg border bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-slate-400 focus:outline-none focus:ring-2 {{ $errors->has('profile_override_reason') ? 'border-danger focus:border-danger focus:ring-red-200' : 'border-border focus:border-primary focus:ring-blue-200' }}"
+                        >{{ $modalOverrideReason }}</textarea>
+                        <p class="mt-1 text-xs text-text-secondary">
+                            Required whenever the selected profile differs from the recommended profile.
+                        </p>
+                        @error('profile_override_reason')
+                            <p id="modal-override-reason-error" class="mt-1.5 text-xs font-medium text-danger" role="alert">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div x-show="!isOverride" x-cloak class="rounded-lg border border-green-200 bg-green-50/70 px-3.5 py-2.5 text-xs text-green-800">
+                        Accepting the recommended profile will clear any previous override reason.
+                    </div>
+
+                    <div x-show="selectedProfile === 'lite'" x-cloak>
+                        <x-alert variant="warning" class="text-xs">
+                            Lite projects hide the Sprints page and prevent sprint operations.
+                        </x-alert>
+                    </div>
+                </form>
+
+                <x-slot:footer>
+                    <x-button variant="secondary" @click="$dispatch('close-modal', 'override-project-profile')">
+                        Cancel
+                    </x-button>
+
+                    <button
+                        type="submit"
+                        form="override-project-profile-form"
+                        :disabled="submitting"
+                        class="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white shadow-xs transition-colors duration-150 hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-blue-300 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                        <span x-show="!submitting" x-text="isOverride ? 'Save Override' : 'Accept Recommendation'">Accept Recommendation</span>
+                        <span x-show="submitting" x-cloak class="inline-flex items-center gap-1.5">
+                            <i data-lucide="loader-2" class="h-4 w-4 animate-spin" aria-hidden="true"></i>
+                            <span>Saving...</span>
+                        </span>
+                    </button>
+                </x-slot:footer>
+            </x-modal>
+        </div>
+    @endpush
+@endcan
 
 @can('delete', $project)
     @push('modals')

@@ -207,9 +207,16 @@
                                     </a>
                                 </td>
                                 <td class="px-4 py-3.5">
-                                    <x-badge :variant="$profileVariant" size="sm">
-                                        {{ $project->profile->label() }}
-                                    </x-badge>
+                                    <div class="flex flex-col items-start gap-0.5">
+                                        <x-badge :variant="$profileVariant" size="sm">
+                                            {{ $project->profile->label() }}
+                                        </x-badge>
+                                        @if ($project->profile !== $project->suggested_profile)
+                                            <span class="text-[11px] text-text-secondary">
+                                                Suggested: {{ $project->suggested_profile->label() }}
+                                            </span>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="px-4 py-3.5">
                                     <x-badge :variant="$statusVariant" size="sm" :dot="true">

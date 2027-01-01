@@ -24,4 +24,6 @@ Route::middleware('auth')->group(function () {
 Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::resource('projects', ProjectController::class);
+    Route::patch('/projects/{project}/profile', [ProjectController::class, 'overrideProfile'])
+        ->name('projects.profile.update');
 });

@@ -271,12 +271,13 @@ class ProjectManagementTest extends TestCase
             'has_external_customer' => '1',
             'requires_contract' => '1',
             'criticality' => ProjectCriticality::High->value,
-            // Forged guarded/deferred fields must be ignored.
+            // Forged guarded fields must be ignored; recommendation is server-computed.
             'status' => ProjectStatus::Active->value,
             'activated_at' => '2026-12-01 00:00:00',
             'created_by' => $pm->id,
             'next_item_number' => 99,
-            'suggested_profile' => ProjectProfile::Formal->value,
+            'override_profile' => '0',
+            'suggested_profile' => ProjectProfile::Lite->value,
             'profile' => ProjectProfile::Lite->value,
             'profile_override_reason' => 'Bypass attempt',
         ]);
@@ -300,8 +301,8 @@ class ProjectManagementTest extends TestCase
         $this->assertTrue($project->has_external_customer);
         $this->assertTrue($project->requires_contract);
         $this->assertSame(ProjectCriticality::High, $project->criticality);
-        $this->assertSame(ProjectProfile::Standard, $project->suggested_profile);
-        $this->assertSame(ProjectProfile::Standard, $project->profile);
+        $this->assertSame(ProjectProfile::Formal, $project->suggested_profile);
+        $this->assertSame(ProjectProfile::Formal, $project->profile);
         $this->assertNull($project->profile_override_reason);
         $this->assertSame(ProjectStatus::Draft, $project->status);
         $this->assertNull($project->activated_at);
@@ -329,8 +330,8 @@ class ProjectManagementTest extends TestCase
         $this->assertSame($pm->id, $project->manager_id);
         $this->assertSame($pm->id, $project->created_by);
         $this->assertSame(ProjectStatus::Draft, $project->status);
-        $this->assertSame(ProjectProfile::Standard, $project->suggested_profile);
-        $this->assertSame(ProjectProfile::Standard, $project->profile);
+        $this->assertSame(ProjectProfile::Lite, $project->suggested_profile);
+        $this->assertSame(ProjectProfile::Lite, $project->profile);
         $this->assertNull($project->profile_override_reason);
     }
 
@@ -555,7 +556,8 @@ class ProjectManagementTest extends TestCase
             'criticality' => ProjectCriticality::High->value,
         ])->assertSessionHasErrors(['key']);
 
-        // Managing PM can edit project with same key; manager_id, status, and profile stay preserved.
+        // Managing PM can edit project with same key; omitting profile preserves existing profile
+        // while suggested_profile recalculates server-side and status/manager stay protected.
         $this->actingAs($pm)->put(route('projects.update', $project), [
             'key' => 'crm',
             'name' => 'CRM Upgrade v2',
@@ -569,9 +571,7 @@ class ProjectManagementTest extends TestCase
             'requires_contract' => '0',
             'criticality' => ProjectCriticality::Medium->value,
             'status' => ProjectStatus::Draft->value,
-            'profile' => ProjectProfile::Lite->value,
             'suggested_profile' => ProjectProfile::Lite->value,
-            'profile_override_reason' => 'Tampered',
             'next_item_number' => 1,
         ])->assertRedirect(route('projects.show', $project));
 
@@ -588,11 +588,11 @@ class ProjectManagementTest extends TestCase
         $this->assertSame(ProjectStatus::Active, $project->status);
         $this->assertSame($activatedAt->toDateTimeString(), $project->activated_at?->toDateTimeString());
         $this->assertSame(ProjectProfile::Formal, $project->profile);
-        $this->assertSame(ProjectProfile::Formal, $project->suggested_profile);
+        $this->assertSame(ProjectProfile::Standard, $project->suggested_profile);
         $this->assertSame('Executive mandate', $project->profile_override_reason);
         $this->assertSame(7, $project->next_item_number);
 
-        // Admin can rename key and reassign manager to another active PM.
+        // Admin can rename key and reassign manager to another active PM while preserving omitted profile.
         $this->actingAs($admin)->put(route('projects.update', $project), [
             'key' => 'CRM2',
             'name' => 'CRM Platform',
@@ -609,6 +609,8 @@ class ProjectManagementTest extends TestCase
         $this->assertSame($otherPm->id, $project->manager_id);
         $this->assertNull($project->product_owner_id);
         $this->assertSame(ProjectProfile::Formal, $project->profile);
+        $this->assertSame(ProjectProfile::Formal, $project->suggested_profile);
+        $this->assertNull($project->profile_override_reason);
         $this->assertSame(ProjectStatus::Active, $project->status);
     }
 

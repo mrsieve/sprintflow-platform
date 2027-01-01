@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Enums\ProjectCriticality;
 use App\Enums\ProjectProfile;
 use App\Enums\ProjectStatus;
+use App\Http\Requests\Project\OverrideProjectProfileRequest;
 use App\Http\Requests\Project\StoreProjectRequest;
 use App\Http\Requests\Project\UpdateProjectRequest;
 use App\Models\Project;
 use App\Models\User;
 use App\Services\NavigationService;
+use App\Services\ProjectProfileService;
 use App\Services\ProjectService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,6 +22,7 @@ class ProjectController extends Controller
 {
     public function __construct(
         private readonly ProjectService $projectService,
+        private readonly ProjectProfileService $profileService,
         private readonly NavigationService $navigationService
     ) {}
 
@@ -66,16 +69,21 @@ class ProjectController extends Controller
         $user = $request->user();
         $accessibleProjects = $this->projectService->accessibleOptionsForUser($user);
 
+        $draftProject = new Project([
+            'criticality' => ProjectCriticality::Medium,
+            'team_size' => 1,
+            'duration_weeks' => 4,
+        ]);
+
         return view('projects.create', [
             'user' => $user,
-            'project' => new Project([
-                'criticality' => ProjectCriticality::Medium,
-                'team_size' => 1,
-                'duration_weeks' => 4,
-            ]),
+            'project' => $draftProject,
             'managers' => $user->isAdmin() ? $this->projectService->assignableManagers() : collect(),
             'productOwners' => $this->projectService->assignableProductOwners(),
             'criticalities' => ProjectCriticality::cases(),
+            'profiles' => ProjectProfile::cases(),
+            'profileEvaluation' => $this->profileService->evaluateProject($draftProject),
+            'liteThresholds' => $this->profileService->thresholds(),
             'accessibleProjects' => $accessibleProjects,
             'currentProject' => null,
             'navigationGroups' => $this->navigationService->forUser($user, null, $accessibleProjects),
@@ -88,9 +96,13 @@ class ProjectController extends Controller
 
         $project = $this->projectService->create($request->user(), $request->validated());
 
+        $profileNote = $project->profile === $project->suggested_profile
+            ? "with recommended {$project->profile->label()} profile"
+            : "with overridden {$project->profile->label()} profile (suggested: {$project->suggested_profile->label()})";
+
         return redirect()
             ->route('projects.show', $project)
-            ->with('success', "Project {$project->key} created as Draft.");
+            ->with('success', "Project {$project->key} created as Draft {$profileNote}.");
     }
 
     public function show(Request $request, Project $project): View
@@ -109,6 +121,8 @@ class ProjectController extends Controller
         return view('projects.show', [
             'user' => $user,
             'project' => $project,
+            'profiles' => ProjectProfile::cases(),
+            'profileEvaluation' => $this->profileService->evaluateProject($project),
             'accessibleProjects' => $accessibleProjects,
             'currentProject' => $project,
             'navigationGroups' => $this->navigationService->forUser($user, $project, $accessibleProjects),
@@ -130,6 +144,9 @@ class ProjectController extends Controller
             'managers' => $user->isAdmin() ? $this->projectService->assignableManagers() : collect(),
             'productOwners' => $this->projectService->assignableProductOwners(),
             'criticalities' => ProjectCriticality::cases(),
+            'profiles' => ProjectProfile::cases(),
+            'profileEvaluation' => $this->profileService->evaluateProject($project),
+            'liteThresholds' => $this->profileService->thresholds(),
             'accessibleProjects' => $accessibleProjects,
             'currentProject' => $project,
             'navigationGroups' => $this->navigationService->forUser($user, $project, $accessibleProjects),
@@ -145,6 +162,26 @@ class ProjectController extends Controller
         return redirect()
             ->route('projects.show', $updated)
             ->with('success', "Project {$updated->key} updated successfully.");
+    }
+
+    public function overrideProfile(OverrideProjectProfileRequest $request, Project $project): RedirectResponse
+    {
+        Gate::authorize('overrideProfile', $project);
+
+        $selectedProfile = ProjectProfile::from((string) $request->validated('profile'));
+        $updated = $this->profileService->applyProfileChoice(
+            $project,
+            $selectedProfile,
+            $request->validated('profile_override_reason')
+        );
+
+        $message = $updated->profile === $updated->suggested_profile
+            ? "Project {$updated->key} profile set to the recommended {$updated->profile->label()} profile."
+            : "Project {$updated->key} profile overridden to {$updated->profile->label()} (suggested: {$updated->suggested_profile->label()}).";
+
+        return redirect()
+            ->route('projects.show', $updated)
+            ->with('success', $message);
     }
 
     public function destroy(Project $project): RedirectResponse
