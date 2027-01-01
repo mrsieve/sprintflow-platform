@@ -15,6 +15,13 @@ class BoardColumn extends Model
     use HasFactory;
 
     /**
+     * Valid configurable WIP limit bounds.
+     */
+    public const WIP_MIN = 1;
+
+    public const WIP_MAX = 999;
+
+    /**
      * Default Kanban board column definitions per DATABASE-DESIGN.md.
      *
      * @var list<array{status: WorkItemStatus, name: string, position: int, wip_limit: int|null}>
@@ -84,6 +91,59 @@ class BoardColumn extends Model
     public function hasWipLimit(): bool
     {
         return $this->wip_limit !== null;
+    }
+
+    /**
+     * Evaluate WIP status for an unfiltered column item count against a nullable limit.
+     *
+     * @return array{
+     *     limit: int|null,
+     *     count: int,
+     *     state: 'unlimited'|'ok'|'at_limit'|'exceeded',
+     *     is_at_limit: bool,
+     *     is_exceeded: bool,
+     *     overflow: int
+     * }
+     */
+    public static function evaluateWip(int $count, ?int $wipLimit): array
+    {
+        if ($wipLimit === null) {
+            return [
+                'limit' => null,
+                'count' => $count,
+                'state' => 'unlimited',
+                'is_at_limit' => false,
+                'is_exceeded' => false,
+                'overflow' => 0,
+            ];
+        }
+
+        $isExceeded = $count > $wipLimit;
+        $isAtLimit = $count === $wipLimit;
+
+        return [
+            'limit' => $wipLimit,
+            'count' => $count,
+            'state' => $isExceeded ? 'exceeded' : ($isAtLimit ? 'at_limit' : 'ok'),
+            'is_at_limit' => $isAtLimit,
+            'is_exceeded' => $isExceeded,
+            'overflow' => max(0, $count - $wipLimit),
+        ];
+    }
+
+    /**
+     * @return array{
+     *     limit: int|null,
+     *     count: int,
+     *     state: 'unlimited'|'ok'|'at_limit'|'exceeded',
+     *     is_at_limit: bool,
+     *     is_exceeded: bool,
+     *     overflow: int
+     * }
+     */
+    public function wipStatusForCount(int $count): array
+    {
+        return self::evaluateWip($count, $this->wip_limit);
     }
 
     /**

@@ -157,13 +157,30 @@ class BoardService
      * @param  array{search: string, type: string, priority: string, epic: string, assignee: string}  $filters
      * @return array{
      *     columns: list<array{
+     *         id: int|null,
      *         status: WorkItemStatus,
      *         name: string,
      *         position: int,
+     *         wip_limit: int|null,
+     *         wip: array{
+     *             limit: int|null,
+     *             count: int,
+     *             state: 'unlimited'|'ok'|'at_limit'|'exceeded',
+     *             is_at_limit: bool,
+     *             is_exceeded: bool,
+     *             overflow: int
+     *         },
      *         items: Collection<int, WorkItem>,
      *         count: int,
      *         total_count: int,
      *         total_points: int
+     *     }>,
+     *     exceededColumns: list<array{
+     *         status: string,
+     *         name: string,
+     *         count: int,
+     *         limit: int,
+     *         overflow: int
      *     }>,
      *     summary: array{
      *         total: int,
@@ -198,9 +215,12 @@ class BoardService
             return [
                 'columns' => array_map(
                     static fn (array $definition): array => [
+                        'id' => $definition['id'],
                         'status' => $definition['status'],
                         'name' => $definition['name'],
                         'position' => $definition['position'],
+                        'wip_limit' => $definition['wip_limit'],
+                        'wip' => BoardColumn::evaluateWip(0, $definition['wip_limit']),
                         'items' => collect(),
                         'count' => 0,
                         'total_count' => 0,
@@ -208,6 +228,7 @@ class BoardService
                     ],
                     $columnDefinitions
                 ),
+                'exceededColumns' => [],
                 'summary' => $emptySummary,
                 'matchingCount' => 0,
                 'totalBoardCount' => 0,
@@ -236,19 +257,37 @@ class BoardService
             static fn (WorkItem $item): string => $item->status->value
         );
 
+        $exceededColumns = [];
+
         $columns = array_map(
-            static function (array $definition) use ($groupedByStatus, $summary): array {
+            static function (array $definition) use ($groupedByStatus, $summary, &$exceededColumns): array {
                 $status = $definition['status'];
                 /** @var Collection<int, WorkItem> $items */
                 $items = $groupedByStatus->get($status->value, collect())->values();
+                $totalCount = (int) ($summary[$status->value] ?? 0);
+                // Always calculate WIP from the unfiltered project column total.
+                $wip = BoardColumn::evaluateWip($totalCount, $definition['wip_limit']);
+
+                if ($wip['is_exceeded'] && $wip['limit'] !== null) {
+                    $exceededColumns[] = [
+                        'status' => $status->value,
+                        'name' => $definition['name'],
+                        'count' => $wip['count'],
+                        'limit' => $wip['limit'],
+                        'overflow' => $wip['overflow'],
+                    ];
+                }
 
                 return [
+                    'id' => $definition['id'],
                     'status' => $status,
                     'name' => $definition['name'],
                     'position' => $definition['position'],
+                    'wip_limit' => $definition['wip_limit'],
+                    'wip' => $wip,
                     'items' => $items,
                     'count' => $items->count(),
-                    'total_count' => (int) ($summary[$status->value] ?? 0),
+                    'total_count' => $totalCount,
                     'total_points' => (int) $items->sum('story_points'),
                 ];
             },
@@ -257,10 +296,167 @@ class BoardService
 
         return [
             'columns' => $columns,
+            'exceededColumns' => $exceededColumns,
             'summary' => $summary,
             'matchingCount' => $matchingItems->count(),
             'totalBoardCount' => $summary['total'],
         ];
+    }
+
+    /**
+     * Atomically update configurable WIP limits for a single project's board columns.
+     *
+     * @param  array<string, int|string|null>  $limitsByStatus
+     * @return Collection<int, BoardColumn>
+     */
+    public function updateWipLimits(Project $project, array $limitsByStatus): Collection
+    {
+        return DB::transaction(function () use ($project, $limitsByStatus): Collection {
+            $columns = $this->ensureDefaultColumns($project);
+
+            foreach ($columns as $column) {
+                $statusKey = $column->status->value;
+                if (! array_key_exists($statusKey, $limitsByStatus)) {
+                    continue;
+                }
+
+                $rawLimit = $limitsByStatus[$statusKey];
+                $newLimit = $rawLimit === null ? null : (int) $rawLimit;
+
+                if ($column->wip_limit !== $newLimit) {
+                    $column->forceFill(['wip_limit' => $newLimit])->save();
+                }
+            }
+
+            return $columns->values();
+        });
+    }
+
+    /**
+     * Return per-project exceeded WIP limit alerts across all projects accessible to the user.
+     *
+     * Uses two grouped queries to prevent N+1 lookups on the All Projects board view.
+     *
+     * @return list<array{
+     *     project_id: int,
+     *     project_key: string,
+     *     project_name: string,
+     *     status: string,
+     *     column_name: string,
+     *     count: int,
+     *     limit: int,
+     *     overflow: int
+     * }>
+     */
+    public function projectWipAlertsForUser(User $user): array
+    {
+        $accessibleProjects = Project::query()
+            ->accessibleBy($user)
+            ->select(['id', 'key', 'name'])
+            ->orderBy('key')
+            ->get()
+            ->keyBy('id');
+
+        if ($accessibleProjects->isEmpty()) {
+            return [];
+        }
+
+        $projectIds = $accessibleProjects->keys();
+
+        $columnsByProject = BoardColumn::query()
+            ->whereIn('project_id', $projectIds)
+            ->orderBy('project_id')
+            ->orderBy('position')
+            ->get(['id', 'project_id', 'name', 'status', 'position', 'wip_limit'])
+            ->groupBy('project_id');
+
+        $effectiveLimitedColumns = collect();
+
+        foreach ($accessibleProjects as $projectId => $project) {
+            $projectColumns = $columnsByProject->get($projectId);
+
+            if ($projectColumns !== null && $projectColumns->isNotEmpty()) {
+                foreach ($projectColumns as $column) {
+                    if ($column->wip_limit !== null) {
+                        $effectiveLimitedColumns->push([
+                            'project' => $project,
+                            'status' => $column->status->value,
+                            'column_name' => $column->name,
+                            'wip_limit' => $column->wip_limit,
+                        ]);
+                    }
+                }
+
+                continue;
+            }
+
+            // Fall back to canonical default WIP limits in memory for legacy projects
+            // that have not yet provisioned board_columns rows.
+            foreach (BoardColumn::DEFAULT_COLUMNS as $default) {
+                if ($default['wip_limit'] !== null) {
+                    $effectiveLimitedColumns->push([
+                        'project' => $project,
+                        'status' => $default['status']->value,
+                        'column_name' => $default['name'],
+                        'wip_limit' => $default['wip_limit'],
+                    ]);
+                }
+            }
+        }
+
+        if ($effectiveLimitedColumns->isEmpty()) {
+            return [];
+        }
+
+        $targetProjectIds = $effectiveLimitedColumns
+            ->map(static fn (array $entry): int => $entry['project']->id)
+            ->unique()
+            ->values();
+
+        $countsByProjectStatus = WorkItem::query()
+            ->whereIn('project_id', $targetProjectIds)
+            ->selectRaw('project_id, status, COUNT(*) as item_count')
+            ->groupBy('project_id', 'status')
+            ->get()
+            ->mapWithKeys(static fn (object $row): array => [
+                $row->project_id.':'.$row->status->value => (int) $row->item_count,
+            ]);
+
+        $alerts = [];
+
+        foreach ($effectiveLimitedColumns as $entry) {
+            /** @var Project $project */
+            $project = $entry['project'];
+            $countKey = $project->id.':'.$entry['status'];
+            $count = (int) ($countsByProjectStatus->get($countKey, 0));
+            $wip = BoardColumn::evaluateWip($count, $entry['wip_limit']);
+
+            if (! $wip['is_exceeded'] || $wip['limit'] === null) {
+                continue;
+            }
+
+            $alerts[] = [
+                'project_id' => $project->id,
+                'project_key' => $project->key,
+                'project_name' => $project->name,
+                'status' => $entry['status'],
+                'column_name' => $entry['column_name'],
+                'count' => $wip['count'],
+                'limit' => $wip['limit'],
+                'overflow' => $wip['overflow'],
+            ];
+        }
+
+        usort($alerts, static function (array $a, array $b): int {
+            $keyCompare = strcmp($a['project_key'], $b['project_key']);
+            if ($keyCompare !== 0) {
+                return $keyCompare;
+            }
+
+            return strcmp($a['column_name'], $b['column_name']);
+        });
+
+        return $alerts;
     }
 
     /**
@@ -285,17 +481,20 @@ class BoardService
 
     /**
      * Resolve persisted board columns for a single project, or canonical defaults for All Projects.
+     * All Projects intentionally leaves wip_limit null so limits are never aggregated across projects.
      *
-     * @return list<array{status: WorkItemStatus, name: string, position: int}>
+     * @return list<array{id: int|null, status: WorkItemStatus, name: string, position: int, wip_limit: int|null}>
      */
     private function resolveColumnDefinitions(?Project $currentProject): array
     {
         if ($currentProject === null) {
             return array_map(
                 static fn (array $default): array => [
+                    'id' => null,
                     'status' => $default['status'],
                     'name' => $default['name'],
                     'position' => $default['position'],
+                    'wip_limit' => null,
                 ],
                 BoardColumn::DEFAULT_COLUMNS
             );
@@ -303,9 +502,11 @@ class BoardService
 
         return $this->ensureDefaultColumns($currentProject)
             ->map(static fn (BoardColumn $column): array => [
+                'id' => $column->id,
                 'status' => $column->status,
                 'name' => $column->name,
                 'position' => $column->position,
+                'wip_limit' => $column->wip_limit,
             ])
             ->values()
             ->all();

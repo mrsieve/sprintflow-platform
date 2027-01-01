@@ -15,6 +15,7 @@
         savingStatus: false,
         statusError: null,
         statusSuccess: null,
+        statusWarning: null,
         stateChanged: false,
         csrfToken: document.querySelector('meta[name=\'csrf-token\']')?.getAttribute('content') ?? '',
 
@@ -34,6 +35,7 @@
             this.parentSuccess = null;
             this.statusError = null;
             this.statusSuccess = null;
+            this.statusWarning = null;
 
             try {
                 const response = await fetch(url, {
@@ -81,6 +83,7 @@
             this.parentChanged = false;
             this.statusError = null;
             this.statusSuccess = null;
+            this.statusWarning = null;
             this.stateChanged = false;
             document.body.classList.remove('overflow-hidden');
 
@@ -162,6 +165,7 @@
             this.savingStatus = true;
             this.statusError = null;
             this.statusSuccess = null;
+            this.statusWarning = null;
 
             try {
                 const response = await fetch(this.item.urls.transition, {
@@ -213,10 +217,17 @@
                 }
 
                 this.stateChanged = true;
-                this.statusSuccess = data?.message ?? 'Status updated.';
-                window.dispatchEvent(new CustomEvent('toast', {
-                    detail: { message: this.statusSuccess, type: 'success' },
-                }));
+                if (data?.wip_warning?.message) {
+                    this.statusWarning = data?.message ?? ('Status updated. Warning: ' + data.wip_warning.message);
+                    window.dispatchEvent(new CustomEvent('toast', {
+                        detail: { message: this.statusWarning, type: 'warning' },
+                    }));
+                } else {
+                    this.statusSuccess = data?.message ?? 'Status updated.';
+                    window.dispatchEvent(new CustomEvent('toast', {
+                        detail: { message: this.statusSuccess, type: 'success' },
+                    }));
+                }
             } catch {
                 this.selectedStatus = previousStatus;
                 this.statusError = 'Network error while updating status. Please try again.';
@@ -399,6 +410,16 @@
                                     type="button"
                                     @click="window.location.reload()"
                                     class="font-semibold underline hover:text-green-900 focus:outline-none"
+                                >
+                                    Refresh view
+                                </button>
+                            </div>
+                            <div x-show="statusWarning" class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-xs font-medium text-red-800" role="alert">
+                                <span x-text="statusWarning"></span>
+                                <button
+                                    type="button"
+                                    @click="window.location.reload()"
+                                    class="shrink-0 font-semibold underline hover:text-red-950 focus:outline-none"
                                 >
                                     Refresh view
                                 </button>

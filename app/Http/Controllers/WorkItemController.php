@@ -294,9 +294,13 @@ class WorkItemController extends Controller
         }
 
         $updated = $result['work_item'];
+        $wipWarning = $result['wip_warning'];
 
         if ($result['status_changed']) {
             $message = "Moved {$updated->item_key} to {$updated->status->label()}.";
+            if ($wipWarning !== null) {
+                $message .= " Warning: {$wipWarning['message']}";
+            }
         } elseif ($result['changed']) {
             $message = "Updated position for {$updated->item_key} in {$updated->status->label()}.";
         } else {
@@ -326,12 +330,15 @@ class WorkItemController extends Controller
                 ] : null,
                 'column_positions' => $result['column_positions'],
                 'summary' => $result['summary'],
+                'wip' => $result['wip'],
+                'exceeded_columns' => $result['exceeded_columns'],
+                'wip_warning' => $wipWarning,
             ]);
         }
 
         return redirect()
             ->back()
-            ->with('success', $message);
+            ->with($wipWarning !== null ? 'warning' : 'success', $message);
     }
 
     public function destroy(Project $project, WorkItem $workItem): RedirectResponse

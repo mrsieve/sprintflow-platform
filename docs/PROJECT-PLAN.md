@@ -15,11 +15,11 @@
 | Task | Description | Progress |
 |------|-------------|----------|
 | Task 1 | Foundation and Project Management | 10/10 |
-| Task 2 | Backlog and Kanban Board | 5/10 |
+| Task 2 | Backlog and Kanban Board | 6/10 |
 | Task 3 | Sprint and Bug Management | 0/10 |
 | Task 4 | Extensions and Final Delivery | 0/10 |
 
-Overall Progress: 15/40
+Overall Progress: 16/40
 
 ## 3. Ticket Status
 
@@ -320,7 +320,10 @@ Acceptance Criteria:
 - Cards appear in their saved statuses.
 - Board respects project permissions.
 
-## [R] SF-206: Board Transitions and History
+## [x] SF-206: Board Transitions and History
+
+- Merged via PR #16 (commit `8e1a30c`).
+- Teammate review status is preserved as originally recorded (no separate reviewer name or approval logged).
 
 - Implement card drag and drop.
 - Create BoardTransitionService.
@@ -337,7 +340,7 @@ Acceptance Criteria:
 - Original started_at is preserved.
 - Reopening clears done_at and increases reopen count.
 
-## [ ] SF-207: WIP Limits
+## [R] SF-207: WIP Limits
 
 - Implement configurable WIP limits.
 - Calculate column item counts.

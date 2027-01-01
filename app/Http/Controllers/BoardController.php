@@ -4,11 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Enums\WorkItemPriority;
 use App\Enums\WorkItemType;
+use App\Http\Requests\Board\UpdateWipLimitsRequest;
+use App\Models\BoardColumn;
 use App\Models\Project;
 use App\Models\WorkItem;
 use App\Services\BoardService;
 use App\Services\NavigationService;
 use App\Services\ProjectService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -46,6 +50,9 @@ class BoardController extends Controller
         $canCreateCurrentProject = $currentProject !== null
             && Gate::allows('create', [WorkItem::class, $currentProject]);
 
+        $canManageBoardSettings = $currentProject !== null
+            && Gate::allows('manageBoardSettings', $currentProject);
+
         $canTransitionIds = [];
         if ($currentProject !== null && ! $hasActiveFilters) {
             foreach ($board['columns'] as $column) {
@@ -70,13 +77,46 @@ class BoardController extends Controller
             'epicOptions' => $this->boardService->availableEpicsForFilter($user, $currentProject),
             'assigneeOptions' => $this->boardService->availableAssigneesForFilter($user, $currentProject),
             'columns' => $board['columns'],
+            'exceededColumns' => $board['exceededColumns'],
+            'projectWipAlerts' => $currentProject === null
+                ? $this->boardService->projectWipAlertsForUser($user)
+                : [],
             'summary' => $board['summary'],
             'matchingCount' => $board['matchingCount'],
             'totalBoardCount' => $board['totalBoardCount'],
             'canCreateCurrentProject' => $canCreateCurrentProject,
+            'canManageBoardSettings' => $canManageBoardSettings,
             'canDragBoard' => $canDragBoard,
             'canTransitionIds' => $canTransitionIds,
             'navigationGroups' => $this->navigationService->forUser($user, $currentProject, $accessibleProjects),
         ]);
+    }
+
+    public function updateWipLimits(UpdateWipLimitsRequest $request, Project $project): RedirectResponse|JsonResponse
+    {
+        Gate::authorize('manageBoardSettings', $project);
+
+        $columns = $this->boardService->updateWipLimits($project, $request->validated('wip_limits'));
+        $message = "WIP limits updated for {$project->key}.";
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $message,
+                'columns' => $columns
+                    ->map(static fn (BoardColumn $column): array => [
+                        'id' => $column->id,
+                        'status' => $column->status->value,
+                        'name' => $column->name,
+                        'position' => $column->position,
+                        'wip_limit' => $column->wip_limit,
+                    ])
+                    ->values()
+                    ->all(),
+            ]);
+        }
+
+        return redirect()
+            ->route('board.index', ['project' => $project->key])
+            ->with('success', $message);
     }
 }

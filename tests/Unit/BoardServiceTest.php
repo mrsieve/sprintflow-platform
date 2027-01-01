@@ -148,4 +148,136 @@ class BoardServiceTest extends TestCase
             $todoColumn['items']->pluck('id')->all()
         );
     }
+
+    public function test_evaluate_wip_handles_unlimited_ok_at_limit_and_exceeded_states(): void
+    {
+        $this->assertSame([
+            'limit' => null,
+            'count' => 12,
+            'state' => 'unlimited',
+            'is_at_limit' => false,
+            'is_exceeded' => false,
+            'overflow' => 0,
+        ], BoardColumn::evaluateWip(12, null));
+
+        $this->assertSame([
+            'limit' => 5,
+            'count' => 3,
+            'state' => 'ok',
+            'is_at_limit' => false,
+            'is_exceeded' => false,
+            'overflow' => 0,
+        ], BoardColumn::evaluateWip(3, 5));
+
+        $this->assertSame([
+            'limit' => 5,
+            'count' => 5,
+            'state' => 'at_limit',
+            'is_at_limit' => true,
+            'is_exceeded' => false,
+            'overflow' => 0,
+        ], BoardColumn::evaluateWip(5, 5));
+
+        $this->assertSame([
+            'limit' => 3,
+            'count' => 5,
+            'state' => 'exceeded',
+            'is_at_limit' => false,
+            'is_exceeded' => true,
+            'overflow' => 2,
+        ], BoardColumn::evaluateWip(5, 3));
+    }
+
+    public function test_get_board_data_calculates_wip_from_unfiltered_column_counts(): void
+    {
+        $pm = User::factory()->projectManager()->create();
+        $project = Project::factory()->active()->create([
+            'manager_id' => $pm->id,
+            'created_by' => $pm->id,
+        ]);
+
+        $service = app(BoardService::class);
+        $service->ensureDefaultColumns($project);
+
+        // Create 4 Review items (default Review WIP limit is 3).
+        WorkItem::factory()->forProject($project)->review()->count(3)->create([
+            'priority' => WorkItemPriority::Low,
+        ]);
+        WorkItem::factory()->forProject($project)->review()->create([
+            'priority' => WorkItemPriority::Urgent,
+        ]);
+
+        $filtered = $service->getBoardData($pm, $project, $service->normalizeFilters([
+            'priority' => WorkItemPriority::Urgent->value,
+        ]));
+
+        $review = collect($filtered['columns'])->firstWhere('status', WorkItemStatus::Review);
+        $this->assertSame(1, $review['count']);
+        $this->assertSame(4, $review['total_count']);
+        $this->assertSame(3, $review['wip_limit']);
+        $this->assertSame('exceeded', $review['wip']['state']);
+        $this->assertTrue($review['wip']['is_exceeded']);
+        $this->assertSame(1, $review['wip']['overflow']);
+        $this->assertCount(1, $filtered['exceededColumns']);
+        $this->assertSame('review', $filtered['exceededColumns'][0]['status']);
+    }
+
+    public function test_update_wip_limits_persists_null_and_integers_while_preserving_column_metadata(): void
+    {
+        $project = Project::factory()->active()->create();
+        $service = app(BoardService::class);
+        $columns = $service->ensureDefaultColumns($project);
+        $review = $columns->firstWhere('status', WorkItemStatus::Review);
+        $review->update(['name' => 'Peer Review']);
+
+        $updated = $service->updateWipLimits($project, [
+            'todo' => 10,
+            'in_progress' => null,
+            'review' => 2,
+            'done' => 50,
+        ]);
+
+        $byStatus = $updated->keyBy(static fn (BoardColumn $col): string => $col->status->value);
+        $this->assertSame(10, $byStatus['todo']->wip_limit);
+        $this->assertNull($byStatus['in_progress']->wip_limit);
+        $this->assertSame(2, $byStatus['review']->wip_limit);
+        $this->assertSame('Peer Review', $byStatus['review']->name);
+        $this->assertSame(3, $byStatus['review']->position);
+        $this->assertSame(50, $byStatus['done']->wip_limit);
+    }
+
+    public function test_project_wip_alerts_for_user_scopes_strictly_and_excludes_soft_deleted_items(): void
+    {
+        $pm = User::factory()->projectManager()->create();
+        $accessible = Project::factory()->active()->create([
+            'key' => 'ACC',
+            'manager_id' => $pm->id,
+            'created_by' => $pm->id,
+        ]);
+        $inaccessible = Project::factory()->active()->create(['key' => 'SEC']);
+
+        $service = app(BoardService::class);
+        $service->ensureDefaultColumns($accessible);
+        $service->ensureDefaultColumns($inaccessible);
+
+        // Accessible: 4 active + 1 soft-deleted in Review (limit 3) -> 4/3 exceeded.
+        WorkItem::factory()->forProject($accessible)->review()->count(4)->create();
+        $deleted = WorkItem::factory()->forProject($accessible)->review()->create();
+        $deleted->delete();
+
+        // Accessible In Progress: 5 items (limit 5) -> at_limit, NOT exceeded alert.
+        WorkItem::factory()->forProject($accessible)->inProgress()->count(5)->create();
+
+        // Inaccessible: 6 items in Review (limit 3) -> must never leak to PM.
+        WorkItem::factory()->forProject($inaccessible)->review()->count(6)->create();
+
+        $alerts = $service->projectWipAlertsForUser($pm);
+
+        $this->assertCount(1, $alerts);
+        $this->assertSame('ACC', $alerts[0]['project_key']);
+        $this->assertSame('review', $alerts[0]['status']);
+        $this->assertSame(4, $alerts[0]['count']);
+        $this->assertSame(3, $alerts[0]['limit']);
+        $this->assertSame(1, $alerts[0]['overflow']);
+    }
 }

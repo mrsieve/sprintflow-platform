@@ -48,6 +48,20 @@
                 <span>Backlog</span>
             </x-button>
 
+            @if ($canManageBoardSettings)
+                <x-button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    data-wip-settings-trigger
+                    x-data
+                    @click="$dispatch('open-modal', 'configure-wip-limits')"
+                >
+                    <i data-lucide="sliders" class="h-4 w-4" aria-hidden="true"></i>
+                    <span>WIP Limits</span>
+                </x-button>
+            @endif
+
             @if ($canCreateCurrentProject)
                 <x-button size="sm" :href="route('projects.work-items.create', $currentProject)">
                     <i data-lucide="plus" class="h-4 w-4" aria-hidden="true"></i>
@@ -277,6 +291,51 @@
             </form>
         </x-card>
 
+        {{-- WIP Limit Alerts --}}
+        @if ($currentProject !== null)
+            @php
+                $exceededSummaryText = collect($exceededColumns)
+                    ->map(static fn (array $col): string => "{$col['name']} ({$col['count']}/{$col['limit']})")
+                    ->implode(', ');
+            @endphp
+            <div
+                data-board-wip-banner
+                role="alert"
+                class="{{ empty($exceededColumns) ? 'hidden ' : '' }}mb-4 flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-800"
+            >
+                <svg class="mt-0.5 h-4 w-4 shrink-0 text-danger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+                    <path d="M12 9v4" />
+                    <path d="M12 17h.01" />
+                </svg>
+                <div class="min-w-0 flex-1" data-board-wip-banner-text>
+                    @if (! empty($exceededColumns))
+                        <span class="font-semibold">WIP limit exceeded:</span>
+                        {{ $exceededSummaryText }}. Card movement remains allowed.
+                    @endif
+                </div>
+            </div>
+        @elseif (! empty($projectWipAlerts))
+            <x-alert variant="warning" class="mb-4">
+                <div class="space-y-1.5">
+                    <p class="font-semibold">WIP limits are exceeded in the following projects:</p>
+                    <ul class="flex flex-wrap gap-2">
+                        @foreach ($projectWipAlerts as $alert)
+                            <li>
+                                <a
+                                    href="{{ route('board.index', ['project' => $alert['project_key']]) }}"
+                                    class="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-surface px-2 py-0.5 text-xs font-medium text-amber-900 transition-colors duration-150 hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-300"
+                                >
+                                    <span class="font-semibold">{{ $alert['project_key'] }}</span>
+                                    <span>{{ $alert['column_name'] }} ({{ $alert['count'] }}/{{ $alert['limit'] }})</span>
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            </x-alert>
+        @endif
+
         {{-- Board Columns --}}
         @if ($totalBoardCount === 0)
             <x-card padding="p-0">
@@ -362,12 +421,52 @@
                         @php
                             $columnStatus = $column['status'];
                             $headingId = 'board-col-'.$columnStatus->value.'-heading';
+                            $wip = $column['wip'];
+                            $wipState = $wip['state'];
+                            $showWip = $currentProject !== null;
 
-                            $accentBarClass = match ($columnStatus) {
+                            $defaultAccentBarClass = match ($columnStatus) {
                                 \App\Enums\WorkItemStatus::Todo => 'bg-slate-400',
                                 \App\Enums\WorkItemStatus::InProgress => 'bg-primary',
                                 \App\Enums\WorkItemStatus::Review => 'bg-warning',
                                 \App\Enums\WorkItemStatus::Done => 'bg-success',
+                            };
+
+                            $accentBarClass = ($showWip && $wipState === 'exceeded')
+                                ? 'bg-danger'
+                                : $defaultAccentBarClass;
+
+                            $sectionStateClass = match ($showWip ? $wipState : 'unlimited') {
+                                'exceeded' => 'border-red-300 bg-red-50/40 ring-1 ring-red-200/70',
+                                'at_limit' => 'border-amber-300 bg-amber-50/25',
+                                default => 'border-border bg-slate-100/70',
+                            };
+
+                            $headerStateClass = match ($showWip ? $wipState : 'unlimited') {
+                                'exceeded' => 'border-red-200 bg-red-50/80',
+                                'at_limit' => 'border-amber-200 bg-amber-50/50',
+                                default => 'border-border bg-surface/90',
+                            };
+
+                            $wipBadgeClass = match ($wipState) {
+                                'exceeded' => 'bg-red-100 text-red-800 ring-red-200',
+                                'at_limit' => 'bg-amber-100 text-amber-800 ring-amber-200',
+                                'ok' => 'bg-slate-100 text-text-secondary ring-slate-200/80',
+                                default => 'bg-slate-100/80 text-text-secondary ring-slate-200/70',
+                            };
+
+                            $wipBadgeText = match ($wipState) {
+                                'exceeded' => 'WIP '.$wip['count'].'/'.$wip['limit'].' (Over limit)',
+                                'at_limit' => 'WIP '.$wip['count'].'/'.$wip['limit'].' (At limit)',
+                                'ok' => 'WIP '.$wip['count'].'/'.$wip['limit'],
+                                default => 'Unlimited',
+                            };
+
+                            $wipBadgeAria = match ($wipState) {
+                                'exceeded' => 'WIP limit exceeded: '.$wip['count'].' of '.$wip['limit'].' items in '.$column['name'],
+                                'at_limit' => 'WIP limit reached: '.$wip['count'].' of '.$wip['limit'].' items in '.$column['name'],
+                                'ok' => 'WIP count: '.$wip['count'].' of '.$wip['limit'].' items in '.$column['name'],
+                                default => 'No WIP limit set for '.$column['name'],
                             };
 
                             $dotClass = match ($columnStatus) {
@@ -381,38 +480,76 @@
                         <section
                             aria-labelledby="{{ $headingId }}"
                             data-column-status="{{ $columnStatus->value }}"
-                            class="flex min-h-[260px] flex-col overflow-hidden rounded-xl border border-border bg-slate-100/70"
+                            data-column-default-accent="{{ $defaultAccentBarClass }}"
+                            data-wip-state="{{ $showWip ? $wipState : 'none' }}"
+                            data-wip-limit="{{ $showWip && $wip['limit'] !== null ? $wip['limit'] : '' }}"
+                            class="flex min-h-[260px] flex-col overflow-hidden rounded-xl border transition-colors duration-150 {{ $sectionStateClass }}"
                         >
-                            <div class="h-1 w-full {{ $accentBarClass }}" aria-hidden="true"></div>
+                            <div
+                                data-column-accent="{{ $columnStatus->value }}"
+                                class="h-1 w-full {{ $accentBarClass }}"
+                                aria-hidden="true"
+                            ></div>
 
                             {{-- Column Header --}}
-                            <header class="flex items-center justify-between gap-2 border-b border-border bg-surface/90 px-3.5 py-3">
-                                <div class="flex min-w-0 items-center gap-2">
-                                    <span class="h-2 w-2 shrink-0 rounded-full {{ $dotClass }}" aria-hidden="true"></span>
-                                    <h2 id="{{ $headingId }}" class="truncate text-sm font-semibold text-text-primary">
-                                        {{ $column['name'] }}
-                                    </h2>
+                            <header
+                                data-column-header="{{ $columnStatus->value }}"
+                                class="border-b px-3.5 py-3 transition-colors duration-150 {{ $headerStateClass }}"
+                            >
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="flex min-w-0 items-center gap-2">
+                                        <span class="h-2 w-2 shrink-0 rounded-full {{ $dotClass }}" aria-hidden="true"></span>
+                                        <h2 id="{{ $headingId }}" class="truncate text-sm font-semibold text-text-primary">
+                                            {{ $column['name'] }}
+                                        </h2>
+                                        <span
+                                            data-column-count="{{ $columnStatus->value }}"
+                                            class="inline-flex shrink-0 items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-text-primary"
+                                            aria-label="{{ $column['count'] }} {{ $column['count'] === 1 ? 'item' : 'items' }} in {{ $column['name'] }}"
+                                        >
+                                            @if ($hasActiveFilters && $column['count'] !== $column['total_count'])
+                                                {{ $column['count'] }}/{{ $column['total_count'] }}
+                                            @else
+                                                {{ $column['count'] }}
+                                            @endif
+                                        </span>
+                                    </div>
+
                                     <span
-                                        data-column-count="{{ $columnStatus->value }}"
-                                        class="inline-flex shrink-0 items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-text-primary"
-                                        aria-label="{{ $column['count'] }} {{ $column['count'] === 1 ? 'item' : 'items' }} in {{ $column['name'] }}"
+                                        data-column-points="{{ $columnStatus->value }}"
+                                        class="shrink-0 rounded-md border border-border bg-background px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-text-secondary"
+                                        title="Total story points in {{ $column['name'] }}"
                                     >
-                                        @if ($hasActiveFilters && $column['count'] !== $column['total_count'])
-                                            {{ $column['count'] }}/{{ $column['total_count'] }}
-                                        @else
-                                            {{ $column['count'] }}
-                                        @endif
+                                        {{ $column['total_points'] }} pt
                                     </span>
                                 </div>
 
-                                <span
-                                    data-column-points="{{ $columnStatus->value }}"
-                                    class="shrink-0 rounded-md border border-border bg-background px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-text-secondary"
-                                    title="Total story points in {{ $column['name'] }}"
-                                >
-                                    {{ $column['total_points'] }} pt
-                                </span>
+                                @if ($showWip)
+                                    <div class="mt-2 flex items-center justify-between gap-2">
+                                        <span
+                                            data-column-wip-badge="{{ $columnStatus->value }}"
+                                            aria-label="{{ $wipBadgeAria }}"
+                                            class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ring-1 ring-inset {{ $wipBadgeClass }}"
+                                        >
+                                            @if ($wipState === 'exceeded')
+                                                <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+                                                    <path d="M12 9v4" />
+                                                    <path d="M12 17h.01" />
+                                                </svg>
+                                            @endif
+                                            <span>{{ $wipBadgeText }}</span>
+                                        </span>
+                                    </div>
+                                @endif
                             </header>
+
+                            @if ($showWip)
+                                <div
+                                    data-column-wip-notice="{{ $columnStatus->value }}"
+                                    class="{{ $wipState === 'exceeded' ? '' : 'hidden ' }}border-b border-red-200 bg-red-50/90 px-3.5 py-2 text-[11px] font-medium text-red-800"
+                                >@if ($wipState === 'exceeded')WIP limit exceeded ({{ $wip['count'] }}/{{ $wip['limit'] }}). Card movement remains allowed.@endif</div>
+                            @endif
 
                             {{-- Column Cards --}}
                             <div class="flex flex-1 flex-col p-3">
@@ -463,6 +600,9 @@
 
 @push('modals')
     @include('backlog.partials.detail-drawer')
+    @if ($canManageBoardSettings)
+        @include('board.partials.wip-limits-modal')
+    @endif
     @if ($canDeleteAny)
         @include('work-items.partials.delete-modal')
     @endif

@@ -47,6 +47,8 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::get('/board', [BoardController::class, 'index'])
         ->name('board.index');
+    Route::patch('/projects/{project}/board/wip-limits', [BoardController::class, 'updateWipLimits'])
+        ->name('projects.board.wip-limits.update');
 
     Route::scopeBindings()->prefix('projects/{project}/work-items')->name('projects.work-items.')->group(function () {
         Route::get('/', [WorkItemController::class, 'index'])->name('index');
