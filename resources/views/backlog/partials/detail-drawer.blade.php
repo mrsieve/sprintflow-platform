@@ -225,6 +225,15 @@
                         },
                     }));
                 }
+                if (data?.item?.card_age) {
+                    window.dispatchEvent(new CustomEvent('board-card-age-updated', {
+                        detail: {
+                            workItemId: data.item.id,
+                            cardAge: data.item.card_age,
+                            statusChanged: Boolean(data.status_changed),
+                        },
+                    }));
+                }
                 if (data?.wip_warning?.message) {
                     this.statusWarning = data?.message ?? ('Status updated. Warning: ' + data.wip_warning.message);
                     window.dispatchEvent(new CustomEvent('toast', {
@@ -269,6 +278,14 @@
                 review: 'bg-amber-50 text-amber-700 ring-amber-200/80',
                 done: 'bg-green-50 text-green-700 ring-green-200/80',
             }[value] ?? 'bg-slate-100 text-slate-700 ring-slate-200/80';
+        },
+
+        cardAgeBadgeClass(state) {
+            return {
+                critical: 'bg-red-50 text-red-800 ring-red-200/80',
+                warning: 'bg-amber-50 text-amber-800 ring-amber-200/80',
+                neutral: 'bg-slate-100 text-text-secondary ring-slate-200/80',
+            }[state] ?? 'bg-slate-100 text-text-secondary ring-slate-200/80';
         },
 
         requestDelete() {
@@ -591,6 +608,25 @@
                         <div class="flex items-center justify-between gap-3 py-2.5">
                             <dt class="text-text-secondary">Due Date</dt>
                             <dd class="font-medium tabular-nums text-text-primary" x-text="item?.due_date ?? 'Not set'"></dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 py-2.5" x-show="item && item.card_age">
+                            <dt class="text-text-secondary">Status Age</dt>
+                            <dd>
+                                <span
+                                    data-drawer-card-age
+                                    class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ring-1 ring-inset"
+                                    :class="cardAgeBadgeClass(item?.card_age?.state)"
+                                    :data-card-age-state="item?.card_age?.state"
+                                    :title="item?.card_age?.tooltip"
+                                    :aria-label="item?.card_age?.aria_label"
+                                >
+                                    <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <circle cx="12" cy="12" r="10" />
+                                        <polyline points="12 6 12 12 16 14" />
+                                    </svg>
+                                    <span x-text="item?.card_age?.long_label"></span>
+                                </span>
+                            </dd>
                         </div>
                         <div class="flex items-center justify-between gap-3 py-2.5">
                             <dt class="text-text-secondary">Started At</dt>
