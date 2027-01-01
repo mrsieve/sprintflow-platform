@@ -331,7 +331,20 @@ export function initBoardTransitions() {
             html: bannerTextEl instanceof HTMLElement ? bannerTextEl.innerHTML : null,
         };
 
-        return { columns, cardMeta, headers, summaries, wipBanner };
+        const wipModalCounts = {};
+        document.querySelectorAll('[data-wip-modal-count]').forEach((el) => {
+            if (!(el instanceof HTMLElement)) {
+                return;
+            }
+
+            const statusKey = el.dataset.wipModalCount;
+            const numericValue = Number(el.textContent?.trim());
+            if (statusKey && Number.isFinite(numericValue)) {
+                wipModalCounts[statusKey] = numericValue;
+            }
+        });
+
+        return { columns, cardMeta, headers, summaries, wipBanner, wipModalCounts };
     };
 
     const restoreSnapshot = (snapshot) => {
@@ -453,6 +466,12 @@ export function initBoardTransitions() {
                 bannerTextEl.innerHTML = snapshot.wipBanner.html;
             }
         }
+
+        if (snapshot.wipModalCounts && Object.keys(snapshot.wipModalCounts).length > 0) {
+            window.dispatchEvent(new CustomEvent('board-wip-counts-updated', {
+                detail: { summary: snapshot.wipModalCounts },
+            }));
+        }
     };
 
     const setSavingState = (isSaving) => {
@@ -534,6 +553,15 @@ export function initBoardTransitions() {
 
         if (Object.prototype.hasOwnProperty.call(data ?? {}, 'exceeded_columns')) {
             applyBoardWipBanner(data.exceeded_columns);
+        }
+
+        if (data?.summary || data?.wip) {
+            window.dispatchEvent(new CustomEvent('board-wip-counts-updated', {
+                detail: {
+                    summary: data?.summary,
+                    wip: data?.wip,
+                },
+            }));
         }
 
         syncEmptyStates();

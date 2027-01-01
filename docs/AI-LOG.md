@@ -601,3 +601,33 @@ Record actual development sessions below this section.
   - `git diff --check`: Passed (exit code `0`).
   - Dash scan (`[\u2013\u2014]`): Clean across all created and modified files.
 - Status: Ready for Review (`[R]`)
+
+### 2027-01-01: Ticket SF-207 Bug Fix (WIP Limits Modal Counts)
+
+- Contributor: bunnvisal2025nu-design
+- Ticket: SF-207
+- AI Tool: Google Antigravity CLI
+- AI Model: Gemini Helium (High)
+- Goal: Fix confirmed SF-207 UI bug on branch `task-2` (commit `f638642`) where the Configure WIP Limits modal displayed stale `Current:` item counts after moving cards between Kanban columns without refreshing the page.
+- Prompt: Fix stale WIP Limits modal counts after Review (1) -> In Progress (0) move; sync counts after drag-and-drop, keyboard, and detail drawer transitions; restore counts on failed transitions; preserve unfiltered counts and singular/plural labels; do not alter configured WIP limit values; add regression tests; verify Pint, Vite build, `git diff --check`, and full test suite; update `docs/AI-LOG.md`; no `.env`, `vendor`, local DB, dependency, or Git write changes.
+- AI Actions:
+  - Identified root cause: `resources/views/board/partials/wip-limits-modal.blade.php` server-rendered `Current:` counts once on initial load without reactive hooks, while `resources/js/board-transitions.js` and `resources/views/backlog/partials/detail-drawer.blade.php` never synchronized those modal counts after successful `PATCH` transitions (or restored them on rollback).
+  - Updated `resources/views/board/partials/wip-limits-modal.blade.php` with reactive Alpine `counts` state initialized from unfiltered `$column['total_count']`, `itemLabel()` singular/plural helper, `data-wip-modal-count` and `data-wip-modal-count-unit` attributes, and `@board-wip-counts-updated.window="syncCounts($event.detail)"` listener (leaving `<input name="wip_limits[...]">` values untouched).
+  - Updated `resources/js/board-transitions.js` to capture `snapshot.wipModalCounts`, dispatch `board-wip-counts-updated` inside `applyServerState()` after successful drag-and-drop/keyboard transitions, and dispatch rollback counts inside `restoreSnapshot()` on failures.
+  - Updated `resources/views/backlog/partials/detail-drawer.blade.php` to dispatch `board-wip-counts-updated` on successful `saveStatus()` responses so modal counts stay synchronized even on filtered boards where drag-and-drop is disabled.
+  - Added regression test `test_wip_modal_renders_reactive_unfiltered_counts_and_transition_payload_matches_reproduction` to `tests/Feature/BoardWipLimitsTest.php`.
+  - Updated `docs/AI-LOG.md`.
+- Files Changed: Modified `resources/views/board/partials/wip-limits-modal.blade.php`, `resources/js/board-transitions.js`, `resources/views/backlog/partials/detail-drawer.blade.php`, `tests/Feature/BoardWipLimitsTest.php`, and `docs/AI-LOG.md`.
+- Manual Review: Pending manual browser verification on PR #17 before merging into `main`.
+- Corrections or Rejected Changes: None. First full-suite run immediately after targeted testing showed a transient PHP 8.6 `500` on `AuthenticationTest > login page can be rendered without unapproved features`; standalone `AuthenticationTest` and a clean full-suite re-run both passed it cleanly with only the pre-existing `root redirects guest to login` failure.
+- Testing Results:
+  - Environment: Windows Server, PHP 8.6.1, isolated SQLite `:memory:`.
+  - Pre-fix SF-207 baseline (`f638642`): `247 tests, 217 deprecated, 1 failed, 29 passed (2913 assertions)`.
+  - Targeted `tests/Feature/BoardWipLimitsTest.php`: `7 deprecated, 1 failed (108 assertions)` in `1.58s` (all 7 remaining tests including the new regression test passed assertions; standalone first HTTP request hit the known PHP 8.6 `ArraySessionHandler::create_sid()` deprecation).
+  - Standalone `tests/Feature/AuthenticationTest.php`: `17 deprecated, 1 failed (165 assertions)` in `1.24s` (`login page can be rendered without unapproved features` passed).
+  - Full suite confirmation (`php artisan test --no-coverage`): `248 tests, 218 deprecated, 1 failed, 29 passed (2939 assertions)` in `10.49s` (+1 regression test, +26 assertions; sole failure remains the pre-existing `Tests\Feature\AuthenticationTest > root redirects guest to login` PHP 8.6 `ArraySessionHandler::create_sid()` error).
+  - `php vendor/bin/pint --test`: Passed (`{"tool":"pint","result":"passed"}`).
+  - `npm run build`: Passed (`vite v6.4.6`, 2303 modules transformed, built in `3.95s`).
+  - `git diff --check`: Passed (exit code `0`).
+  - Dash scan (`[\u2013\u2014]`): Clean across all modified files.
+- Status: Ready for Review (`[R]`)

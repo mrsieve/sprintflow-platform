@@ -1,16 +1,42 @@
 @php
     $hasWipErrors = $errors->wipLimits->any();
+    $initialModalCounts = [];
+    foreach ($columns as $column) {
+        $initialModalCounts[$column['status']->value] = (int) $column['total_count'];
+    }
 @endphp
 
 <div
     x-data="{
         submitting: false,
+        counts: @js($initialModalCounts),
+        itemLabel(count) {
+            return Number(count) === 1 ? 'item' : 'items';
+        },
+        syncCounts(detail) {
+            const summary = detail?.summary;
+            const wip = detail?.wip;
+            Object.keys(this.counts).forEach((status) => {
+                if (wip?.[status] && wip[status].count !== undefined) {
+                    const nextCount = Number(wip[status].count);
+                    if (Number.isFinite(nextCount)) {
+                        this.counts[status] = nextCount;
+                    }
+                } else if (summary && summary[status] !== undefined) {
+                    const nextCount = Number(summary[status]);
+                    if (Number.isFinite(nextCount)) {
+                        this.counts[status] = nextCount;
+                    }
+                }
+            });
+        },
         init() {
             @if ($hasWipErrors)
                 this.$nextTick(() => this.$dispatch('open-modal', 'configure-wip-limits'));
             @endif
         }
     }"
+    @board-wip-counts-updated.window="syncCounts($event.detail)"
 >
     <x-modal name="configure-wip-limits" title="Configure WIP Limits" maxWidth="max-w-lg">
         <form
@@ -53,9 +79,16 @@
                             <label for="{{ $inputId }}" class="block text-sm font-medium text-text-primary">
                                 {{ $column['name'] }}
                             </label>
-                            <p class="mt-0.5 text-xs text-text-secondary">
-                                Current: <span class="font-semibold tabular-nums text-text-primary">{{ $totalItems }}</span>
-                                {{ $totalItems === 1 ? 'item' : 'items' }}
+                            <p class="mt-0.5 text-xs text-text-secondary" data-wip-modal-current="{{ $statusValue }}">
+                                Current: <span
+                                    data-wip-modal-count="{{ $statusValue }}"
+                                    x-text="counts['{{ $statusValue }}']"
+                                    class="font-semibold tabular-nums text-text-primary"
+                                >{{ $totalItems }}</span>
+                                <span
+                                    data-wip-modal-count-unit="{{ $statusValue }}"
+                                    x-text="itemLabel(counts['{{ $statusValue }}'])"
+                                >{{ $totalItems === 1 ? 'item' : 'items' }}</span>
                             </p>
                         </div>
 

@@ -217,6 +217,14 @@
                 }
 
                 this.stateChanged = true;
+                if (data?.summary || data?.wip) {
+                    window.dispatchEvent(new CustomEvent('board-wip-counts-updated', {
+                        detail: {
+                            summary: data.summary,
+                            wip: data.wip,
+                        },
+                    }));
+                }
                 if (data?.wip_warning?.message) {
                     this.statusWarning = data?.message ?? ('Status updated. Warning: ' + data.wip_warning.message);
                     window.dispatchEvent(new CustomEvent('toast', {

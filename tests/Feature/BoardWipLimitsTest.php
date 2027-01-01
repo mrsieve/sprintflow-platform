@@ -374,4 +374,98 @@ class BoardWipLimitsTest extends TestCase
 
         $this->assertDatabaseCount('status_histories', 1);
     }
+
+    public function test_wip_modal_renders_reactive_unfiltered_counts_and_transition_payload_matches_reproduction(): void
+    {
+        $pm = User::factory()->projectManager()->create();
+        $project = Project::factory()->active()->create([
+            'key' => 'ECP',
+            'manager_id' => $pm->id,
+            'created_by' => $pm->id,
+        ]);
+
+        // Reproduce scenario: Review has 1 item (ECP-1), In Progress has 0 items, Todo has 2 items.
+        WorkItem::factory()->forProject($project)->todo()->count(2)->create([
+            'priority' => WorkItemPriority::Low,
+        ]);
+        $reviewItem = WorkItem::factory()->forProject($project)->review()->create([
+            'priority' => WorkItemPriority::Urgent,
+        ]);
+
+        // Filtered board view (Urgent only) must still seed modal with FULL unfiltered column totals
+        // and correct singular/plural labels.
+        $filteredView = $this->actingAs($pm)->get(route('board.index', [
+            'project' => 'ECP',
+            'priority' => WorkItemPriority::Urgent->value,
+        ]));
+
+        $filteredView->assertOk()
+            ->assertSee('data-wip-modal-count="todo"', false)
+            ->assertSee('data-wip-modal-count="in_progress"', false)
+            ->assertSee('data-wip-modal-count="review"', false)
+            ->assertSee('data-wip-modal-count="done"', false)
+            ->assertSee('board-wip-counts-updated.window', false)
+            ->assertSee('data-wip-modal-count-unit="review"', false)
+            ->assertSeeInOrder([
+                'data-wip-modal-count="todo"',
+                '>2</span>',
+                '>items</span>',
+                'data-wip-modal-count="in_progress"',
+                '>0</span>',
+                '>items</span>',
+                'data-wip-modal-count="review"',
+                '>1</span>',
+                '>item</span>',
+                'data-wip-modal-count="done"',
+                '>0</span>',
+                '>items</span>',
+            ], false);
+
+        // Move Review item to In Progress -> response returns authoritative unfiltered totals for sync.
+        $moveResponse = $this->actingAs($pm)
+            ->patchJson(route('projects.work-items.transition', [$project, $reviewItem]), [
+                'from_status' => WorkItemStatus::Review->value,
+                'to_status' => WorkItemStatus::InProgress->value,
+                'position' => 0,
+            ]);
+
+        $moveResponse->assertOk()
+            ->assertJsonPath('summary.todo', 2)
+            ->assertJsonPath('summary.in_progress', 1)
+            ->assertJsonPath('summary.review', 0)
+            ->assertJsonPath('summary.done', 0)
+            ->assertJsonPath('wip.todo.count', 2)
+            ->assertJsonPath('wip.in_progress.count', 1)
+            ->assertJsonPath('wip.review.count', 0)
+            ->assertJsonPath('wip.done.count', 0)
+            ->assertJsonPath('wip.in_progress.limit', 5)
+            ->assertJsonPath('wip.review.limit', 3);
+
+        // Configured WIP limits remain unchanged.
+        $columns = $project->boardColumns()->get()->keyBy(static fn (BoardColumn $c): string => $c->status->value);
+        $this->assertNull($columns['todo']->wip_limit);
+        $this->assertSame(5, $columns['in_progress']->wip_limit);
+        $this->assertSame(3, $columns['review']->wip_limit);
+        $this->assertNull($columns['done']->wip_limit);
+
+        // Stale transition fails (409) without altering board counts or configured limits.
+        $this->actingAs($pm)
+            ->patchJson(route('projects.work-items.transition', [$project, $reviewItem]), [
+                'from_status' => WorkItemStatus::Review->value,
+                'to_status' => WorkItemStatus::Done->value,
+                'position' => 0,
+            ])
+            ->assertStatus(409);
+
+        $afterRefresh = $this->actingAs($pm)->get(route('board.index', ['project' => 'ECP']));
+        $afterRefresh->assertOk()
+            ->assertSeeInOrder([
+                'data-wip-modal-count="in_progress"',
+                '>1</span>',
+                '>item</span>',
+                'data-wip-modal-count="review"',
+                '>0</span>',
+                '>items</span>',
+            ], false);
+    }
 }
