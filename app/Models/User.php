@@ -129,6 +129,14 @@ class User extends Authenticatable
         return $this->hasMany(WorkItem::class, 'blocked_owner_id');
     }
 
+    /**
+     * @return HasMany<StatusHistory, $this>
+     */
+    public function statusHistories(): HasMany
+    {
+        return $this->hasMany(StatusHistory::class, 'changed_by');
+    }
+
     public function initials(): string
     {
         return collect(preg_split('/\s+/', trim($this->name)) ?: [])

@@ -138,6 +138,14 @@ class WorkItem extends Model
         return $this->belongsTo(User::class, 'blocked_owner_id');
     }
 
+    /**
+     * @return HasMany<StatusHistory, $this>
+     */
+    public function statusHistories(): HasMany
+    {
+        return $this->hasMany(StatusHistory::class);
+    }
+
     public function isEpic(): bool
     {
         return $this->type === WorkItemType::Epic;
@@ -161,6 +169,11 @@ class WorkItem extends Model
     public function isDone(): bool
     {
         return $this->status === WorkItemStatus::Done;
+    }
+
+    public function isReopened(): bool
+    {
+        return $this->reopened_count > 0;
     }
 
     public function belongsToProject(Project $project): bool

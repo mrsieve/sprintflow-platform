@@ -1,6 +1,7 @@
 @props([
     'item',
     'showProject' => false,
+    'canDrag' => false,
 ])
 
 @php
@@ -14,9 +15,20 @@
     data-board-position="{{ $item->board_position }}"
     class="group flex flex-col gap-3 rounded-xl border border-border bg-surface p-3.5 shadow-xs transition-all duration-150 hover:border-primary/40 hover:shadow-sm"
 >
-    {{-- Header: Project chip, Item key, Read-only Blocked badge --}}
+    {{-- Header: Drag handle, Project chip, Item key, Reopened/Blocked badges --}}
     <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+            @if ($canDrag)
+                <button
+                    type="button"
+                    data-board-drag-handle
+                    title="Drag to move or use Arrow keys"
+                    aria-label="Move {{ $item->item_key }}. Use ArrowUp and ArrowDown to reorder, ArrowLeft and ArrowRight to change column."
+                    class="inline-flex h-6 w-6 shrink-0 cursor-grab items-center justify-center rounded text-slate-400 transition-colors duration-150 hover:bg-slate-100 hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-blue-200 active:cursor-grabbing disabled:cursor-wait disabled:opacity-50"
+                >
+                    <i data-lucide="grip-vertical" class="h-3.5 w-3.5" aria-hidden="true"></i>
+                </button>
+            @endif
             @if ($showProject && $cardProject)
                 <span class="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold tracking-wide text-primary ring-1 ring-inset ring-blue-200/70">
                     {{ $cardProject->key }}
@@ -27,12 +39,24 @@
             </span>
         </div>
 
-        @if ($item->is_blocked)
-            <x-badge variant="danger" size="sm" title="Blocked work item">
-                <i data-lucide="alert-triangle" class="h-3 w-3 shrink-0" aria-hidden="true"></i>
-                <span>Blocked</span>
-            </x-badge>
-        @endif
+        <div data-card-header-badges class="flex flex-wrap items-center gap-1">
+            @if ($item->reopened_count > 0)
+                <span
+                    data-reopened-badge
+                    title="Reopened {{ $item->reopened_count }} {{ $item->reopened_count === 1 ? 'time' : 'times' }}"
+                    class="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200/80"
+                >
+                    Reopened {{ $item->reopened_count }}x
+                </span>
+            @endif
+
+            @if ($item->is_blocked)
+                <x-badge variant="danger" size="sm" title="Blocked work item">
+                    <i data-lucide="alert-triangle" class="h-3 w-3 shrink-0" aria-hidden="true"></i>
+                    <span>Blocked</span>
+                </x-badge>
+            @endif
+        </div>
     </div>
 
     {{-- Title (opens shared detail drawer) --}}

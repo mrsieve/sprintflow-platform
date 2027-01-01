@@ -44,6 +44,18 @@
     z-index: 10;
 }
 
+.board-drag-ghost {
+    opacity: 0.45;
+    outline: 2px dashed #2563eb;
+    outline-offset: -2px;
+    border-radius: 0.75rem;
+}
+
+.board-drag-chosen {
+    box-shadow: 0 12px 20px -4px rgba(15, 23, 42, 0.14), 0 4px 8px -4px rgba(15, 23, 42, 0.08);
+    z-index: 10;
+}
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation-duration: 0.01ms !important;

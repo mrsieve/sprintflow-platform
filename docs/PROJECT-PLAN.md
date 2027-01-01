@@ -15,11 +15,11 @@
 | Task | Description | Progress |
 |------|-------------|----------|
 | Task 1 | Foundation and Project Management | 10/10 |
-| Task 2 | Backlog and Kanban Board | 4/10 |
+| Task 2 | Backlog and Kanban Board | 5/10 |
 | Task 3 | Sprint and Bug Management | 0/10 |
 | Task 4 | Extensions and Final Delivery | 0/10 |
 
-Overall Progress: 14/40
+Overall Progress: 15/40
 
 ## 3. Ticket Status
 
@@ -296,7 +296,10 @@ Acceptance Criteria:
 - Ordering persists after refreshing.
 - Cross-project reordering is rejected.
 
-## [R] SF-205: Kanban Board
+## [x] SF-205: Kanban Board
+
+- Merged via PR #15 (commit `d0f1970`).
+- Teammate review status is preserved as originally recorded (no separate reviewer name or approval logged).
 
 - Create board_columns migration.
 - Create Kanban board interface.
@@ -317,7 +320,7 @@ Acceptance Criteria:
 - Cards appear in their saved statuses.
 - Board respects project permissions.
 
-## [ ] SF-206: Board Transitions and History
+## [R] SF-206: Board Transitions and History
 
 - Implement card drag and drop.
 - Create BoardTransitionService.

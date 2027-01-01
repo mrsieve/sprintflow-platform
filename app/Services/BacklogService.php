@@ -246,12 +246,17 @@ class BacklogService
             'parent:id,project_id,item_key,title,type,status',
             'assignee:id,name,email,role,avatar,is_active',
             'reporter:id,name,email,role,avatar',
+            'statusHistories' => static fn ($query) => $query
+                ->with(['changedBy:id,name,email,role,avatar'])
+                ->latestFirst()
+                ->limit(25),
         ])->loadCount([
             'children',
             'children as backlog_children_count' => static fn (Builder $childQuery): Builder => $childQuery->whereNull('sprint_id'),
         ]);
 
         $canUpdate = Gate::forUser($actor)->allows('update', $workItem);
+        $canTransition = Gate::forUser($actor)->allows('transition', $workItem);
         $canAssign = Gate::forUser($actor)->allows('assign', $workItem);
         $canDelete = Gate::forUser($actor)->allows('delete', $workItem);
 
@@ -317,12 +322,40 @@ class BacklogService
             'estimated_time' => $workItem->formattedEstimatedTime(),
             'due_date' => $workItem->due_date?->format('Y-m-d'),
             'backlog_position' => $workItem->backlog_position,
+            'board_position' => $workItem->board_position,
             'in_backlog' => $workItem->sprint_id === null,
             'is_epic' => $workItem->isEpic(),
             'children_count' => (int) $workItem->children_count,
+            'started_at' => $workItem->started_at?->format('Y-m-d H:i'),
+            'done_at' => $workItem->done_at?->format('Y-m-d H:i'),
+            'reopened_count' => (int) $workItem->reopened_count,
+            'is_reopened' => $workItem->isReopened(),
             'status_changed_at' => $workItem->status_changed_at?->format('Y-m-d H:i'),
             'created_at' => $workItem->created_at?->format('Y-m-d H:i'),
             'updated_at' => $workItem->updated_at?->format('Y-m-d H:i'),
+            'status_options' => array_map(
+                static fn (WorkItemStatus $status): array => [
+                    'value' => $status->value,
+                    'label' => $status->label(),
+                ],
+                WorkItemStatus::cases()
+            ),
+            'status_history' => $workItem->statusHistories
+                ->map(static fn ($history): array => [
+                    'id' => $history->id,
+                    'from_status' => [
+                        'value' => $history->from_status->value,
+                        'label' => $history->from_status->label(),
+                    ],
+                    'to_status' => [
+                        'value' => $history->to_status->value,
+                        'label' => $history->to_status->label(),
+                    ],
+                    'changed_by' => $history->changedBy?->name ?? 'Unknown',
+                    'changed_at' => $history->changed_at?->format('Y-m-d H:i'),
+                ])
+                ->values()
+                ->all(),
             'project' => [
                 'id' => $project->id,
                 'key' => $project->key,
@@ -354,6 +387,7 @@ class BacklogService
             'available_epics' => $availableEpics,
             'permissions' => [
                 'can_update' => $canUpdate,
+                'can_transition' => $canTransition,
                 'can_assign' => $canAssign,
                 'can_delete' => $canDelete,
             ],
@@ -362,6 +396,7 @@ class BacklogService
                 'edit' => route('projects.work-items.edit', [$project, $workItem]),
                 'delete' => route('projects.work-items.destroy', [$project, $workItem]),
                 'parent_update' => route('projects.work-items.parent.update', [$project, $workItem]),
+                'transition' => route('projects.work-items.transition', [$project, $workItem]),
             ],
         ];
     }

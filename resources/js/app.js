@@ -1,10 +1,12 @@
 import './bootstrap';
 import Alpine from 'alpinejs';
 import { initBacklogOrdering } from './backlog-ordering';
+import { initBoardTransitions } from './board-transitions';
 import {
     AlertCircle,
     AlertTriangle,
     ArrowLeft,
+    ArrowRight,
     Bell,
     Bookmark,
     Bug,
@@ -67,6 +69,7 @@ const icons = {
     AlertCircle,
     AlertTriangle,
     ArrowLeft,
+    ArrowRight,
     Bell,
     Bookmark,
     Bug,
@@ -127,6 +130,7 @@ const icons = {
 document.addEventListener('DOMContentLoaded', () => {
     createIcons({ icons });
     initBacklogOrdering();
+    initBoardTransitions();
 });
 
 window.Alpine = Alpine;

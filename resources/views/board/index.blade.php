@@ -121,6 +121,7 @@
         {{-- Summary Cards --}}
         <div class="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
             <x-stat-card
+                data-board-summary-card="total"
                 label="Total Items"
                 :value="$summary['total']"
                 :description="$hasActiveFilters ? $matchingCount.' matching' : $summary['total_points'].' total pt'"
@@ -128,6 +129,7 @@
                 tone="primary"
             />
             <x-stat-card
+                data-board-summary-card="todo"
                 label="To Do"
                 :value="$summary['todo']"
                 description="Ready to start"
@@ -135,6 +137,7 @@
                 tone="neutral"
             />
             <x-stat-card
+                data-board-summary-card="in_progress"
                 label="In Progress"
                 :value="$summary['in_progress']"
                 description="Active work"
@@ -142,6 +145,7 @@
                 tone="indigo"
             />
             <x-stat-card
+                data-board-summary-card="review"
                 label="Review"
                 :value="$summary['review']"
                 description="Awaiting check"
@@ -149,6 +153,7 @@
                 tone="warning"
             />
             <x-stat-card
+                data-board-summary-card="done"
                 label="Done"
                 :value="$summary['done']"
                 :description="$summary['blocked'] > 0 ? $summary['blocked'].' blocked' : 'Completed'"
@@ -313,14 +318,44 @@
                     work {{ $totalBoardCount === 1 ? 'item' : 'items' }} across 4 columns
                 </p>
                 <p class="text-[11px] text-text-secondary">
-                    Select any card title to inspect details or manage its parent Epic.
+                    @if ($canDragBoard)
+                        Drag handles or use Arrow keys to move cards. Select any title to inspect details and history.
+                    @else
+                        Select any card title to inspect details, status history, or manage its parent Epic.
+                    @endif
                 </p>
             </div>
+
+            @if ($currentProject === null)
+                <x-alert variant="info" class="mb-4">
+                    Select a specific project to move or reorder board cards. You can still update status inside the detail drawer.
+                </x-alert>
+            @elseif ($hasActiveFilters)
+                <x-alert variant="info" class="mb-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span>Clear search and filters to drag and reorder board cards. You can still update status inside the detail drawer.</span>
+                        <a href="{{ $resetUrl }}" class="font-semibold underline hover:opacity-80">Reset Filters</a>
+                    </div>
+                </x-alert>
+            @endif
+
+            <div class="sr-only" aria-live="polite" aria-atomic="true" data-board-live-region></div>
+
+            @php
+                $columnOrderValues = array_map(
+                    static fn (array $col): string => $col['status']->value,
+                    $columns
+                );
+            @endphp
 
             <div
                 class="overflow-x-auto pb-4"
                 role="region"
                 aria-label="Kanban board columns"
+                @if ($canDragBoard)
+                    data-board-drag-root
+                    data-column-order='@json($columnOrderValues)'
+                @endif
             >
                 <div class="grid grid-flow-col auto-cols-[minmax(280px,1fr)] gap-4 xl:grid-flow-row xl:grid-cols-4 xl:auto-cols-auto">
                     @foreach ($columns as $column)
@@ -371,6 +406,7 @@
                                 </div>
 
                                 <span
+                                    data-column-points="{{ $columnStatus->value }}"
                                     class="shrink-0 rounded-md border border-border bg-background px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-text-secondary"
                                     title="Total story points in {{ $column['name'] }}"
                                 >
@@ -379,25 +415,43 @@
                             </header>
 
                             {{-- Column Cards --}}
-                            <div class="flex-1 p-3">
-                                @if ($column['items']->isEmpty())
-                                    <div class="flex h-full min-h-[140px] flex-col items-center justify-center rounded-lg border border-dashed border-slate-300/80 bg-surface/50 px-3 py-6 text-center">
-                                        <p class="text-xs font-medium text-text-secondary">
-                                            No items in {{ $column['name'] }}
-                                        </p>
-                                    </div>
-                                @else
-                                    <ul class="space-y-3" aria-label="{{ $column['name'] }} work items">
-                                        @foreach ($column['items'] as $item)
-                                            <li>
-                                                <x-work-item.board-card
-                                                    :item="$item"
-                                                    :show-project="$showProjectChip"
-                                                />
-                                            </li>
-                                        @endforeach
-                                    </ul>
-                                @endif
+                            <div class="flex flex-1 flex-col p-3">
+                                <ul
+                                    data-board-column-list="{{ $columnStatus->value }}"
+                                    class="flex flex-1 flex-col space-y-3 {{ $column['items']->isEmpty() ? 'min-h-[140px]' : 'min-h-[60px]' }}"
+                                    aria-label="{{ $column['name'] }} work items"
+                                >
+                                    @foreach ($column['items'] as $item)
+                                        @php
+                                            $cardCanDrag = $canDragBoard && isset($canTransitionIds[$item->id]);
+                                            $transitionUrl = $cardCanDrag && $currentProject
+                                                ? route('projects.work-items.transition', [$currentProject, $item])
+                                                : null;
+                                        @endphp
+                                        <li
+                                            data-board-card-item
+                                            data-work-item-id="{{ $item->id }}"
+                                            @if ($transitionUrl)
+                                                data-transition-url="{{ $transitionUrl }}"
+                                            @endif
+                                        >
+                                            <x-work-item.board-card
+                                                :item="$item"
+                                                :show-project="$showProjectChip"
+                                                :can-drag="$cardCanDrag"
+                                            />
+                                        </li>
+                                    @endforeach
+                                </ul>
+
+                                <div
+                                    data-column-empty="{{ $columnStatus->value }}"
+                                    class="{{ $column['items']->isEmpty() ? '' : 'hidden ' }}flex min-h-[120px] flex-col items-center justify-center rounded-lg border border-dashed border-slate-300/80 bg-surface/50 px-3 py-6 text-center"
+                                >
+                                    <p class="text-xs font-medium text-text-secondary">
+                                        No items in {{ $column['name'] }}
+                                    </p>
+                                </div>
                             </div>
                         </section>
                     @endforeach

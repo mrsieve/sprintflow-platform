@@ -23,7 +23,7 @@
             <p class="text-xs font-medium uppercase tracking-wide text-text-secondary">
                 {{ $label }}
             </p>
-            <p class="mt-2 text-[28px] font-bold leading-none tracking-tight text-text-primary tabular-nums">
+            <p data-stat-value class="mt-2 text-[28px] font-bold leading-none tracking-tight text-text-primary tabular-nums">
                 {{ $value }}
             </p>
         </div>
