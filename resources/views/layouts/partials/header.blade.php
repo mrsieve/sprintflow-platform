@@ -20,7 +20,11 @@
         {{-- Current Project Selector --}}
         @if ($accessibleProjects->isNotEmpty())
             @php
-                $selectorRoute = request()->routeIs('members.*') ? 'members.index' : 'dashboard';
+                $selectorRoute = match (true) {
+                    request()->routeIs('members.*') => 'members.index',
+                    request()->routeIs('backlog.*') => 'backlog.index',
+                    default => 'dashboard',
+                };
             @endphp
             <x-dropdown align="right" width="w-64">
                 <x-slot:trigger>

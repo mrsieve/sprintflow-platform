@@ -6,12 +6,15 @@ use App\Enums\WorkItemPriority;
 use App\Enums\WorkItemType;
 use App\Http\Requests\WorkItem\AssignWorkItemRequest;
 use App\Http\Requests\WorkItem\StoreWorkItemRequest;
+use App\Http\Requests\WorkItem\UpdateWorkItemParentRequest;
 use App\Http\Requests\WorkItem\UpdateWorkItemRequest;
 use App\Models\Project;
 use App\Models\WorkItem;
+use App\Services\BacklogService;
 use App\Services\NavigationService;
 use App\Services\ProjectService;
 use App\Services\WorkItemService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -21,6 +24,7 @@ class WorkItemController extends Controller
 {
     public function __construct(
         private readonly WorkItemService $workItemService,
+        private readonly BacklogService $backlogService,
         private readonly ProjectService $projectService,
         private readonly NavigationService $navigationService
     ) {}
@@ -204,6 +208,46 @@ class WorkItemController extends Controller
 
         return redirect()
             ->route('projects.work-items.show', [$project, $updated])
+            ->with('success', $message);
+    }
+
+    public function detail(Request $request, Project $project, WorkItem $workItem): JsonResponse
+    {
+        abort_if(! $workItem->belongsToProject($project), 404);
+        $workItem->setRelation('project', $project);
+
+        Gate::authorize('view', $workItem);
+
+        return response()->json(
+            $this->backlogService->buildDrawerPayload($request->user(), $project, $workItem)
+        );
+    }
+
+    public function updateParent(UpdateWorkItemParentRequest $request, Project $project, WorkItem $workItem): RedirectResponse|JsonResponse
+    {
+        abort_if(! $workItem->belongsToProject($project), 404);
+        $workItem->setRelation('project', $project);
+
+        Gate::authorize('update', $workItem);
+
+        $rawParentId = $request->validated('parent_id');
+        $parentId = $rawParentId !== null ? (int) $rawParentId : null;
+
+        $updated = $this->workItemService->assignParent($project, $workItem, $parentId);
+
+        $message = $updated->parent !== null
+            ? "Work item {$updated->item_key} linked to Epic {$updated->parent->item_key}."
+            : "Work item {$updated->item_key} unlinked from its parent Epic.";
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $message,
+                'item' => $this->backlogService->buildDrawerPayload($request->user(), $project, $updated),
+            ]);
+        }
+
+        return redirect()
+            ->route('backlog.index', ['project' => $project->key])
             ->with('success', $message);
     }
 

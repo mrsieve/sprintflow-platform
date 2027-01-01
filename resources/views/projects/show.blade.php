@@ -507,10 +507,14 @@
                     </ul>
                 @endif
 
-                <div class="mt-4 border-t border-border pt-3.5">
-                    <x-button variant="secondary" size="sm" :href="route('projects.work-items.index', $project)" class="w-full">
+                <div class="mt-4 flex flex-col gap-2 border-t border-border pt-3.5 sm:flex-row">
+                    <x-button variant="secondary" size="sm" :href="route('backlog.index', ['project' => $project->key])" class="flex-1">
+                        <i data-lucide="list-todo" class="h-4 w-4" aria-hidden="true"></i>
+                        <span>View Backlog</span>
+                    </x-button>
+                    <x-button variant="secondary" size="sm" :href="route('projects.work-items.index', $project)" class="flex-1">
                         <i data-lucide="list-checks" class="h-4 w-4" aria-hidden="true"></i>
-                        <span>{{ $workItemSummary['total'] > 5 ? 'View All Work Items ('.$workItemSummary['total'].')' : 'Manage Work Items' }}</span>
+                        <span>{{ $workItemSummary['total'] > 5 ? 'All Items ('.$workItemSummary['total'].')' : 'Work Items' }}</span>
                     </x-button>
                 </div>
             </x-card>

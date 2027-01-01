@@ -356,6 +356,27 @@ class WorkItemService
     }
 
     /**
+     * Link or unlink a work item's parent Epic within the same project.
+     *
+     * @throws ValidationException
+     */
+    public function assignParent(Project $project, WorkItem $workItem, ?int $parentId): WorkItem
+    {
+        abort_if(! $workItem->belongsToProject($project), 404);
+
+        return DB::transaction(function () use ($project, $workItem, $parentId): WorkItem {
+            $this->assertValidParent($project, $workItem, $workItem->type, $parentId);
+
+            $workItem->parent_id = $parentId;
+            $workItem->save();
+
+            return $workItem->load([
+                'parent:id,project_id,item_key,title,type,status',
+            ]);
+        });
+    }
+
+    /**
      * Soft-delete a work item. Epics with active non-deleted children cannot be deleted.
      *
      * @throws ValidationException
