@@ -17,7 +17,8 @@ use Illuminate\Validation\ValidationException;
 class ProjectService
 {
     public function __construct(
-        private readonly ProjectProfileService $profileService
+        private readonly ProjectProfileService $profileService,
+        private readonly BoardService $boardService
     ) {}
 
     /**
@@ -204,6 +205,8 @@ class ProjectService
             $project->activated_at = null;
             $project->next_item_number = 1;
             $project->save();
+
+            $this->boardService->ensureDefaultColumns($project);
 
             return $project;
         });

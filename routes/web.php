@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\BacklogController;
+use App\Http\Controllers\BoardController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectMemberController;
@@ -43,6 +44,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('backlog.index');
     Route::patch('/projects/{project}/backlog/reorder', [BacklogController::class, 'reorder'])
         ->name('projects.backlog.reorder');
+
+    Route::get('/board', [BoardController::class, 'index'])
+        ->name('board.index');
 
     Route::scopeBindings()->prefix('projects/{project}/work-items')->name('projects.work-items.')->group(function () {
         Route::get('/', [WorkItemController::class, 'index'])->name('index');

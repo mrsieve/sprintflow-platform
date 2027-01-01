@@ -507,12 +507,16 @@
                     </ul>
                 @endif
 
-                <div class="mt-4 flex flex-col gap-2 border-t border-border pt-3.5 sm:flex-row">
-                    <x-button variant="secondary" size="sm" :href="route('backlog.index', ['project' => $project->key])" class="flex-1">
+                <div class="mt-4 flex flex-wrap gap-2 border-t border-border pt-3.5">
+                    <x-button variant="secondary" size="sm" :href="route('backlog.index', ['project' => $project->key])" class="flex-1 whitespace-nowrap">
                         <i data-lucide="list-todo" class="h-4 w-4" aria-hidden="true"></i>
-                        <span>View Backlog</span>
+                        <span>Backlog</span>
                     </x-button>
-                    <x-button variant="secondary" size="sm" :href="route('projects.work-items.index', $project)" class="flex-1">
+                    <x-button variant="secondary" size="sm" :href="route('board.index', ['project' => $project->key])" class="flex-1 whitespace-nowrap">
+                        <i data-lucide="kanban" class="h-4 w-4" aria-hidden="true"></i>
+                        <span>Board</span>
+                    </x-button>
+                    <x-button variant="secondary" size="sm" :href="route('projects.work-items.index', $project)" class="w-full whitespace-nowrap">
                         <i data-lucide="list-checks" class="h-4 w-4" aria-hidden="true"></i>
                         <span>{{ $workItemSummary['total'] > 5 ? 'All Items ('.$workItemSummary['total'].')' : 'Work Items' }}</span>
                     </x-button>

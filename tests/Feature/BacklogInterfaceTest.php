@@ -61,7 +61,7 @@ class BacklogInterfaceTest extends TestCase
         $this->assertTrue($backlogItem['active']);
         $this->assertSame(route('backlog.index', ['project' => 'LIT']), $backlogItem['url']);
         $this->assertNull($items->firstWhere('key', 'sprints'));
-        $this->assertSame(5, $items->where('enabled', false)->count());
+        $this->assertSame(4, $items->where('enabled', false)->count());
 
         $response->assertSee('aria-current="page"', false);
         $response->assertSee(route('backlog.index', ['project' => 'LIT']), false);
