@@ -1,6 +1,7 @@
 @props([
     'item',
     'showProject' => false,
+    'canDrag' => false,
 ])
 
 @php
@@ -13,8 +14,20 @@
     data-backlog-position="{{ $item->backlog_position ?? '' }}"
     class="group flex flex-col gap-3 px-4 py-3 transition-colors duration-150 hover:bg-background/70 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5"
 >
-    {{-- Left: Key, Project Chip, Title --}}
+    {{-- Left: Drag Handle, Key, Project Chip, Title --}}
     <div class="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
+        @if ($canDrag)
+            <button
+                type="button"
+                data-drag-handle="item"
+                title="Drag to reorder or use ArrowUp/ArrowDown"
+                aria-label="Reorder {{ $item->item_key }}. Use ArrowUp and ArrowDown keys to move."
+                class="inline-flex h-7 w-7 shrink-0 cursor-grab items-center justify-center rounded-md text-slate-400 transition-colors duration-150 hover:bg-slate-100 hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-blue-200 active:cursor-grabbing"
+            >
+                <i data-lucide="grip-vertical" class="h-4 w-4" aria-hidden="true"></i>
+            </button>
+        @endif
+
         <div class="flex shrink-0 items-center gap-1.5">
             @if ($showProject && $rowProject)
                 <span class="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold tracking-wide text-primary ring-1 ring-inset ring-blue-200/70">

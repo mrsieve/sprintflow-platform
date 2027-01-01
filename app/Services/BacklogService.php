@@ -10,10 +10,23 @@ use App\Models\User;
 use App\Models\WorkItem;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 class BacklogService
 {
+    /**
+     * Supported single-group backlog reordering scopes.
+     *
+     * @var list<string>
+     */
+    public const REORDER_SCOPES = [
+        'epics',
+        'epic_children',
+        'standalone',
+    ];
+
     public function __construct(
         private readonly WorkItemService $workItemService
     ) {}
@@ -351,6 +364,155 @@ class BacklogService
                 'parent_update' => route('projects.work-items.parent.update', [$project, $workItem]),
             ],
         ];
+    }
+
+    /**
+     * Persist a validated backlog order for a single project and group scope.
+     *
+     * Positions are stored as consecutive 1-indexed integers within the scope,
+     * preserving parent_id and leaving 0 available for future top-of-backlog rules.
+     *
+     * @param  list<int>  $orderedItemIds
+     * @return list<array{id: int, backlog_position: int}>
+     *
+     * @throws ValidationException
+     */
+    public function reorder(Project $project, string $scope, ?int $parentId, array $orderedItemIds): array
+    {
+        if (! in_array($scope, self::REORDER_SCOPES, true)) {
+            throw ValidationException::withMessages([
+                'scope' => 'The selected backlog reorder scope is invalid.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($project, $scope, $parentId, $orderedItemIds): array {
+            // Lock the project row to serialize concurrent backlog reorders.
+            $lockedProject = Project::query()
+                ->whereKey($project->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $expectedItems = $this->itemsForReorderScope($lockedProject, $scope, $parentId);
+            $expectedById = $expectedItems->keyBy('id');
+
+            $normalizedIds = array_values(array_map('intval', $orderedItemIds));
+
+            if ($normalizedIds === []) {
+                throw ValidationException::withMessages([
+                    'item_ids' => 'Please provide the ordered list of work items.',
+                ]);
+            }
+
+            if (count($normalizedIds) !== count(array_unique($normalizedIds))) {
+                throw ValidationException::withMessages([
+                    'item_ids' => 'Duplicate work items are not allowed in a reorder request.',
+                ]);
+            }
+
+            $unexpectedIds = array_values(array_diff($normalizedIds, $expectedById->keys()->all()));
+            if ($unexpectedIds !== []) {
+                throw ValidationException::withMessages([
+                    'item_ids' => 'All work items must belong to this project and the selected backlog group.',
+                ]);
+            }
+
+            $missingIds = array_values(array_diff($expectedById->keys()->all(), $normalizedIds));
+            if ($missingIds !== []) {
+                throw ValidationException::withMessages([
+                    'item_ids' => 'The backlog list is out of date or incomplete. Refresh the page and try again.',
+                ]);
+            }
+
+            $positions = [];
+            foreach ($normalizedIds as $index => $itemId) {
+                $position = $index + 1;
+                /** @var WorkItem $item */
+                $item = $expectedById->get($itemId);
+
+                if ($item->backlog_position !== $position) {
+                    $item->forceFill(['backlog_position' => $position])->save();
+                }
+
+                $positions[] = [
+                    'id' => $itemId,
+                    'backlog_position' => $position,
+                ];
+            }
+
+            return $positions;
+        });
+    }
+
+    /**
+     * Resolve the authoritative set of non-deleted work items in a reorder scope.
+     *
+     * @return Collection<int, WorkItem>
+     *
+     * @throws ValidationException
+     */
+    private function itemsForReorderScope(Project $project, string $scope, ?int $parentId): Collection
+    {
+        if ($scope === 'epics') {
+            if ($parentId !== null) {
+                throw ValidationException::withMessages([
+                    'parent_id' => 'A parent Epic must not be provided for this reorder scope.',
+                ]);
+            }
+
+            return WorkItem::query()
+                ->forProject($project)
+                ->epics()
+                ->where(static function (Builder $query): void {
+                    $query->whereNull('sprint_id')
+                        ->orWhereHas(
+                            'children',
+                            static fn (Builder $childQuery): Builder => $childQuery->whereNull('sprint_id')
+                        );
+                })
+                ->select(['id', 'project_id', 'type', 'parent_id', 'sprint_id', 'backlog_position'])
+                ->get();
+        }
+
+        if ($scope === 'epic_children') {
+            if ($parentId === null) {
+                throw ValidationException::withMessages([
+                    'parent_id' => 'A parent Epic is required when reordering Epic child items.',
+                ]);
+            }
+
+            $parent = WorkItem::query()
+                ->whereKey($parentId)
+                ->select(['id', 'project_id', 'type'])
+                ->first();
+
+            if ($parent === null || $parent->project_id !== $project->id || ! $parent->isEpic()) {
+                throw ValidationException::withMessages([
+                    'parent_id' => 'The selected parent Epic must belong to this project and must not be deleted.',
+                ]);
+            }
+
+            return WorkItem::query()
+                ->forProject($project)
+                ->inBacklog()
+                ->where('type', '!=', WorkItemType::Epic->value)
+                ->where('parent_id', $parentId)
+                ->select(['id', 'project_id', 'type', 'parent_id', 'sprint_id', 'backlog_position'])
+                ->get();
+        }
+
+        if ($parentId !== null) {
+            throw ValidationException::withMessages([
+                'parent_id' => 'A parent Epic must not be provided for this reorder scope.',
+            ]);
+        }
+
+        return WorkItem::query()
+            ->forProject($project)
+            ->inBacklog()
+            ->where('type', '!=', WorkItemType::Epic->value)
+            ->whereNull('parent_id')
+            ->select(['id', 'project_id', 'type', 'parent_id', 'sprint_id', 'backlog_position'])
+            ->get();
     }
 
     /**

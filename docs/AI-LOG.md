@@ -457,7 +457,7 @@ Record actual development sessions below this section.
   - Created `tests/Unit/BacklogServiceTest.php` (4 unit tests) and `tests/Feature/BacklogInterfaceTest.php` (9 feature tests) covering SQLite isolation, redirects/inactive user guard, active Backlog sidebar and Lite sprint hiding, 5-role scoping and forged `?project=` protection, Epic grouping, sprint/soft-delete exclusion, escaped wildcard search and combined filters, empty states, drawer JSON authorization/cross-project isolation, XSS escaping, and inline Parent Epic validation/permissions.
   - Updated `docs/PROJECT-PLAN.md` (`SF-202` `[x]` at `2eef259`, Task 2 `2/10`, overall `12/40`, `SF-203` `[R]`), `docs/AI-LOG.md`, and `README.md`.
 - Files Changed: Created `app/Services/BacklogService.php`, `app/Http/Requests/WorkItem/UpdateWorkItemParentRequest.php`, `app/Http/Controllers/BacklogController.php`, `resources/views/backlog/index.blade.php`, `resources/views/backlog/partials/item-row.blade.php`, `resources/views/backlog/partials/detail-drawer.blade.php`, `tests/Unit/BacklogServiceTest.php`, and `tests/Feature/BacklogInterfaceTest.php`. Modified `app/Services/WorkItemService.php`, `app/Http/Controllers/WorkItemController.php`, `routes/web.php`, `resources/views/layouts/partials/header.blade.php`, `resources/views/projects/show.blade.php`, `tests/Feature/NavigationServiceTest.php`, `tests/Feature/ProjectManagementTest.php`, `tests/Feature/WorkItemManagementTest.php`, `docs/PROJECT-PLAN.md`, `docs/AI-LOG.md`, and `README.md`.
-- Manual Review: Pending manual browser verification and teammate PR review before merging into `main`.
+- Manual Review: Merged via PR #13 (commit `1c7adb8`). Teammate review details were not separately logged; no reviewer name or approval is attributed here.
 - Corrections or Rejected Changes: First test run failed 5 new tests because they called non-existent `WorkItemFactory::childOf()`; replaced all occurrences with existing `WorkItemFactory::withParent()` and re-ran the full test suite cleanly.
 - Testing Results:
   - Environment: Windows Server 2022 VMware, PHP 8.6 with existing dependency deprecation warnings, isolated SQLite `:memory:`.
@@ -468,4 +468,37 @@ Record actual development sessions below this section.
   - `npm run build`: Passed (`vite v6.4.6`, 2300 modules transformed, built in `3.13s`).
   - `git diff --check`: Passed (exit code `0`).
   - Dash scan (`[\u2013\u2014]`): Verified clean across created and modified files.
+- Status: Merged into main ([x], commit `1c7adb8`, PR #13); teammate review record not separately logged
+
+### 2027-01-01: Ticket SF-204
+
+- Contributor: bolphanny
+- Ticket: SF-204
+- AI Tool: Google Antigravity CLI
+- AI Model: Gemini Helium (High)
+- Goal: Implement SF-204 Backlog Ordering (SortableJS drag-and-drop and keyboard ArrowUp/ArrowDown reordering within Epic, Epic-child, and standalone groups; persistent `backlog_position` updates inside a locked transaction; strict authorization and cross-project/scope/duplicate/stale validation; disabled All Projects and filtered views with inline notices; automatic DOM rollback with error toasts on failure; and unit/feature tests) without migrations or dependency installs.
+- Prompt: Approved SF-204 plan on branch `task-2` (contributor `bolphanny`) with confirmed decisions Q1: Admin, managing PM, and assigned PO only; Q2: Option A (reorder strictly within the same group, preserve `parent_id` and Epic relationships); Q3: Option A (disable reordering in All Projects and filtered/searched views with inline notices and Reset Filters link); Q4: Option A (accessible focusable drag handles with ArrowUp/ArrowDown keyboard support). Reuse existing SortableJS, no migrations or installs, no `.env`/vendor/DB modifications, update `PROJECT-PLAN.md` (SF-203 merged `1c7adb8` PR #13, Task 2 `3/10`, overall `13/40`, SF-204 `[R]`), `AI-LOG.md`, and `README.md`, run isolated SQLite `:memory:` tests vs PHP 8.6 baseline, Pint, `npm run build`, and `git diff --check`, no commit/push/merge/branch switch, no SF-205+.
+- AI Actions:
+  - Verified clean `task-2` branch at SF-203 merge commit `1c7adb8`, existing `work_items.backlog_position` column/index, installed `sortablejs` `1.15.7` package, and Lucide `GripVertical` icon export (no migrations or installs required).
+  - Added `WorkItemPolicy::reorder(User $user, Project $project)` allowing only Admin, managing PM, and assigned PO with active project access (inactive accounts remain blocked by `Gate::before`).
+  - Created `app/Http/Requests/Backlog/ReorderBacklogRequest.php` enforcing `reorder` policy authorization, scope allow-list (`epics`, `epic_children`, `standalone`), integer distinct `item_ids`, and same-project non-deleted Epic `parent_id` cross-field rules.
+  - Registered `PATCH /projects/{project}/backlog/reorder` (`projects.backlog.reorder`) inside `['auth', 'active']` in `routes/web.php`.
+  - Added `BacklogService::REORDER_SCOPES`, `BacklogService::reorder()`, and `itemsForReorderScope()` using `DB::transaction()` with project-row `lockForUpdate()`, rejecting duplicate, cross-project, wrong-scope, soft-deleted, sprint-assigned, and partial/stale ID lists, and saving sequential `1..N` `backlog_position` values only for changed records while preserving `parent_id`.
+  - Updated `app/Http/Controllers/BacklogController.php` to pass `canReorderRole` and `canReorderBacklog` to `backlog.index` and handle `reorder()` JSON responses.
+  - Created `resources/js/backlog-ordering.js` integrating SortableJS with isolated container groups (`pull: false, put: false`), touch delay (`120ms`), `prefers-reduced-motion` support, concurrent-save locking (`aria-busy`), no-op drop skipping, `data-backlog-position` DOM sync, toast feedback, exact pre-drag DOM rollback on any failed/network request, and delegated `ArrowUp`/`ArrowDown` keyboard reordering with preserved focus.
+  - Updated `resources/js/app.js` (registered `GripVertical`, initialized `initBacklogOrdering()`), `resources/css/app.css` (ghost/chosen drag styles), `resources/views/backlog/index.blade.php` (All Projects and filtered inline notices with Reset Filters link, reorder container attributes, Epic drag handles for 2+ groups), and `resources/views/backlog/partials/item-row.blade.php` (optional `canDrag` accessible drag handle button).
+  - Added 2 unit tests to `tests/Unit/BacklogServiceTest.php` and created `tests/Feature/BacklogOrderingTest.php` (9 feature tests) covering SQLite isolation, guest/inactive guards, full 5-role authorization matrix, Epic/child/standalone persistence across refresh and drawer JSON, newly created `null` position sorting, cross-project/duplicate/partial/wrong-scope/sprint/soft-deleted validation rejections, sprint-assigned Epic with backlog children, view handle/notice visibility, Lite sprint hiding, and absence of em/en dashes.
+  - Updated `docs/PROJECT-PLAN.md` (SF-203 `[x]` at `1c7adb8` PR #13, Task 2 `3/10`, overall `13/40`, SF-204 `[R]`), `docs/AI-LOG.md`, and `README.md`.
+- Files Changed: Created `app/Http/Requests/Backlog/ReorderBacklogRequest.php`, `resources/js/backlog-ordering.js`, and `tests/Feature/BacklogOrderingTest.php`. Modified `app/Policies/WorkItemPolicy.php`, `app/Services/BacklogService.php`, `app/Http/Controllers/BacklogController.php`, `routes/web.php`, `resources/js/app.js`, `resources/css/app.css`, `resources/views/backlog/index.blade.php`, `resources/views/backlog/partials/item-row.blade.php`, `tests/Unit/BacklogServiceTest.php`, `docs/PROJECT-PLAN.md`, `docs/AI-LOG.md`, and `README.md`.
+- Manual Review: Pending manual browser verification and teammate PR review before merging into `main`.
+- Corrections or Rejected Changes: Fixed two duplicate-match edit conflicts while updating `resources/js/app.js` and `tests/Unit/BacklogServiceTest.php` before running builds/tests; no application code fixes were required after the first test run.
+- Testing Results:
+  - Environment: Windows Server 2022 VMware, PHP 8.6.1 with existing dependency deprecation warnings, isolated SQLite `:memory:`.
+  - Pre-SF-204 PHP 8.6 baseline: `158 deprecated, 1 failed, 29 passed (2220 assertions)`.
+  - `php artisan route:list --except-vendor`: Passed (`29` routes; 1 new `PATCH projects/{project}/backlog/reorder` route).
+  - `php artisan test --no-coverage`: `169 deprecated, 1 failed, 29 passed (2379 assertions)` in `11.79s`. All 11 new SF-204 tests (2 unit + 9 feature) executed and passed their assertions (+159 assertions); the 1 failure remained the exact pre-existing `Tests\Feature\AuthenticationTest > root redirects guest to login` PHP 8.6 vendor `ArraySessionHandler` error. Zero new failures or regressions.
+  - `php vendor/bin/pint --test`: Passed (`{"tool":"pint","result":"passed"}`).
+  - `npm run build`: Passed (`vite v6.4.6`, 2302 modules transformed, built in `3.17s`).
+  - `git diff --check`: Passed (exit code `0`).
+  - Dash scan (`[\u2013\u2014]`): Clean across all created and modified files.
 - Status: Ready for Review (`[R]`)

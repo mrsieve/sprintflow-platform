@@ -41,6 +41,8 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::get('/backlog', [BacklogController::class, 'index'])
         ->name('backlog.index');
+    Route::patch('/projects/{project}/backlog/reorder', [BacklogController::class, 'reorder'])
+        ->name('projects.backlog.reorder');
 
     Route::scopeBindings()->prefix('projects/{project}/work-items')->name('projects.work-items.')->group(function () {
         Route::get('/', [WorkItemController::class, 'index'])->name('index');

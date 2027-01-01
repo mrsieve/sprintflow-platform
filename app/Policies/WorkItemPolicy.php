@@ -90,6 +90,18 @@ class WorkItemPolicy
     }
 
     /**
+     * Determine whether the user can reorder backlog items in the given project.
+     */
+    public function reorder(User $user, Project $project): bool
+    {
+        if (! $this->projectPolicy->view($user, $project)) {
+            return false;
+        }
+
+        return $this->isProjectLead($user, $project);
+    }
+
+    /**
      * Determine whether the user can restore a soft-deleted work item.
      */
     public function restore(User $user, WorkItem $workItem): bool
