@@ -2,11 +2,17 @@
     'item',
     'showProject' => false,
     'canDrag' => false,
+    'cardAge' => null,
 ])
 
 @php
     $cardProject = $item->project;
     $detailUrl = route('projects.work-items.detail', [$cardProject, $item]);
+    $ageBadgeClass = match ($cardAge['state'] ?? 'neutral') {
+        'critical' => 'bg-red-50 text-red-800 ring-red-200/80',
+        'warning' => 'bg-amber-50 text-amber-800 ring-amber-200/80',
+        default => 'bg-slate-100 text-text-secondary ring-slate-200/80',
+    };
 @endphp
 
 <article
@@ -81,10 +87,25 @@
         </div>
     @endif
 
-    {{-- Type and Priority Badges --}}
-    <div class="flex flex-wrap items-center gap-1.5">
-        <x-work-item.type-badge :type="$item->type" />
-        <x-work-item.priority-badge :priority="$item->priority" />
+    {{-- Type, Priority, and Working-Day Card Age Badges --}}
+    <div class="flex flex-wrap items-center justify-between gap-1.5">
+        <div class="flex flex-wrap items-center gap-1.5">
+            <x-work-item.type-badge :type="$item->type" />
+            <x-work-item.priority-badge :priority="$item->priority" />
+        </div>
+
+        @if ($cardAge !== null)
+            <span
+                data-card-age
+                data-card-age-state="{{ $cardAge['state'] }}"
+                title="{{ $cardAge['tooltip'] }}"
+                aria-label="{{ $cardAge['aria_label'] }}"
+                class="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ring-1 ring-inset transition-colors duration-150 {{ $ageBadgeClass }}"
+            >
+                <i data-lucide="clock" class="h-3 w-3 shrink-0" aria-hidden="true"></i>
+                <span data-card-age-label>{{ $cardAge['label'] }}</span>
+            </span>
+        @endif
     </div>
 
     {{-- Footer: Assignee, Story Points, Estimated Time --}}

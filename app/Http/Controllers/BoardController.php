@@ -82,6 +82,7 @@ class BoardController extends Controller
                 ? $this->boardService->projectWipAlertsForUser($user)
                 : [],
             'summary' => $board['summary'],
+            'cardAges' => $board['cardAges'],
             'matchingCount' => $board['matchingCount'],
             'totalBoardCount' => $board['totalBoardCount'],
             'canCreateCurrentProject' => $canCreateCurrentProject,

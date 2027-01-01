@@ -576,6 +576,7 @@
                                                 :item="$item"
                                                 :show-project="$showProjectChip"
                                                 :can-drag="$cardCanDrag"
+                                                :card-age="$cardAges[$item->id] ?? null"
                                             />
                                         </li>
                                     @endforeach

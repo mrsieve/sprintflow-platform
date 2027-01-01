@@ -54,6 +54,64 @@ function getColumnCardNodes(list) {
     );
 }
 
+const CARD_AGE_BADGE_CLASSES = {
+    critical: 'bg-red-50 text-red-800 ring-red-200/80',
+    warning: 'bg-amber-50 text-amber-800 ring-amber-200/80',
+    neutral: 'bg-slate-100 text-text-secondary ring-slate-200/80',
+};
+
+const CARD_AGE_BASE_CLASSES = 'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ring-1 ring-inset transition-colors duration-150';
+
+let cardAgeListenerRegistered = false;
+
+function updateCardAgeBadge(container, cardAge) {
+    if (!(container instanceof HTMLElement) || !cardAge || typeof cardAge !== 'object') {
+        return;
+    }
+
+    const badge = container.querySelector('[data-card-age]');
+    if (!(badge instanceof HTMLElement)) {
+        return;
+    }
+
+    const state = String(cardAge.state ?? 'neutral');
+    const stateClasses = CARD_AGE_BADGE_CLASSES[state] ?? CARD_AGE_BADGE_CLASSES.neutral;
+    badge.dataset.cardAgeState = state;
+    badge.className = `${CARD_AGE_BASE_CLASSES} ${stateClasses}`;
+
+    if (typeof cardAge.tooltip === 'string') {
+        badge.setAttribute('title', cardAge.tooltip);
+    }
+
+    if (typeof cardAge.aria_label === 'string') {
+        badge.setAttribute('aria-label', cardAge.aria_label);
+    }
+
+    const labelEl = badge.querySelector('[data-card-age-label]');
+    if (labelEl instanceof HTMLElement && typeof cardAge.label === 'string') {
+        labelEl.textContent = cardAge.label;
+    }
+}
+
+function registerCardAgeListener() {
+    if (cardAgeListenerRegistered) {
+        return;
+    }
+
+    cardAgeListenerRegistered = true;
+    window.addEventListener('board-card-age-updated', (event) => {
+        const detail = event?.detail;
+        if (!detail?.statusChanged || !detail?.cardAge || !detail?.workItemId) {
+            return;
+        }
+
+        const article = document.querySelector(`article[data-work-item-id="${Number(detail.workItemId)}"]`);
+        if (article instanceof HTMLElement) {
+            updateCardAgeBadge(article, detail.cardAge);
+        }
+    });
+}
+
 function updateReopenedBadge(cardItem, reopenedCount) {
     const badgeContainer = cardItem.querySelector('[data-card-header-badges]');
     if (!(badgeContainer instanceof HTMLElement)) {
@@ -208,6 +266,8 @@ function applyBoardWipBanner(exceededColumns) {
 }
 
 export function initBoardTransitions() {
+    registerCardAgeListener();
+
     const root = document.querySelector('[data-board-drag-root]');
     if (!(root instanceof HTMLElement)) {
         return;
@@ -277,11 +337,20 @@ export function initBoardTransitions() {
                 const article = node.querySelector('article[data-work-item-id]');
                 const badgeContainer = node.querySelector('[data-card-header-badges]');
                 const reopenedBadge = badgeContainer?.querySelector('[data-reopened-badge]');
+                const ageBadge = node.querySelector('[data-card-age]');
+                const ageLabel = ageBadge?.querySelector('[data-card-age-label]');
 
                 cardMeta.set(node, {
                     status: article instanceof HTMLElement ? (article.dataset.status ?? status) : status,
                     position: article instanceof HTMLElement ? (article.dataset.boardPosition ?? '0') : '0',
                     reopenedText: reopenedBadge instanceof HTMLElement ? reopenedBadge.textContent : null,
+                    age: ageBadge instanceof HTMLElement ? {
+                        className: ageBadge.className,
+                        state: ageBadge.dataset.cardAgeState ?? 'neutral',
+                        title: ageBadge.getAttribute('title'),
+                        ariaLabel: ageBadge.getAttribute('aria-label'),
+                        labelText: ageLabel instanceof HTMLElement ? ageLabel.textContent : null,
+                    } : null,
                 });
             });
 
@@ -377,6 +446,24 @@ export function initBoardTransitions() {
                     existingBadge?.remove();
                 } else if (existingBadge instanceof HTMLElement) {
                     existingBadge.textContent = meta.reopenedText;
+                }
+
+                if (meta.age) {
+                    const ageBadge = node.querySelector('[data-card-age]');
+                    if (ageBadge instanceof HTMLElement) {
+                        ageBadge.className = meta.age.className;
+                        ageBadge.dataset.cardAgeState = meta.age.state;
+                        if (meta.age.title !== null) {
+                            ageBadge.setAttribute('title', meta.age.title);
+                        }
+                        if (meta.age.ariaLabel !== null) {
+                            ageBadge.setAttribute('aria-label', meta.age.ariaLabel);
+                        }
+                        const ageLabel = ageBadge.querySelector('[data-card-age-label]');
+                        if (ageLabel instanceof HTMLElement && meta.age.labelText !== null) {
+                            ageLabel.textContent = meta.age.labelText;
+                        }
+                    }
                 }
             });
         });
@@ -509,6 +596,9 @@ export function initBoardTransitions() {
 
         if (movedCardItem && data?.item) {
             updateReopenedBadge(movedCardItem, data.item.reopened_count);
+            if (data.status_changed && data.item.card_age) {
+                updateCardAgeBadge(movedCardItem, data.item.card_age);
+            }
         }
 
         const summary = data?.summary;

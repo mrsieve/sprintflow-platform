@@ -15,11 +15,11 @@
 | Task | Description | Progress |
 |------|-------------|----------|
 | Task 1 | Foundation and Project Management | 10/10 |
-| Task 2 | Backlog and Kanban Board | 6/10 |
+| Task 2 | Backlog and Kanban Board | 7/10 |
 | Task 3 | Sprint and Bug Management | 0/10 |
 | Task 4 | Extensions and Final Delivery | 0/10 |
 
-Overall Progress: 16/40
+Overall Progress: 17/40
 
 ## 3. Ticket Status
 
@@ -340,7 +340,10 @@ Acceptance Criteria:
 - Original started_at is preserved.
 - Reopening clears done_at and increases reopen count.
 
-## [R] SF-207: WIP Limits
+## [x] SF-207: WIP Limits
+
+- Merged via PR #17 (commit `c9d8ab1`).
+- Teammate review status is preserved as originally recorded (no separate reviewer name or approval logged).
 
 - Implement configurable WIP limits.
 - Calculate column item counts.
@@ -353,7 +356,7 @@ Acceptance Criteria:
 - Exceeded limits display warnings.
 - Card movement remains possible.
 
-## [ ] SF-208: Working-Day Card Age
+## [R] SF-208: Working-Day Card Age
 
 - Create WorkingDayService.
 - Calculate current status age.

@@ -16,6 +16,7 @@ use App\Services\BacklogService;
 use App\Services\BoardTransitionService;
 use App\Services\NavigationService;
 use App\Services\ProjectService;
+use App\Services\WorkingDayService;
 use App\Services\WorkItemService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -30,6 +31,7 @@ class WorkItemController extends Controller
         private readonly WorkItemService $workItemService,
         private readonly BacklogService $backlogService,
         private readonly BoardTransitionService $boardTransitionService,
+        private readonly WorkingDayService $workingDayService,
         private readonly ProjectService $projectService,
         private readonly NavigationService $navigationService
     ) {}
@@ -139,6 +141,7 @@ class WorkItemController extends Controller
             'user' => $user,
             'project' => $project,
             'workItem' => $workItem,
+            'cardAge' => $this->workingDayService->cardAge($workItem),
             'children' => $children,
             'canAssign' => $canAssign,
             'eligibleAssignees' => $canAssign

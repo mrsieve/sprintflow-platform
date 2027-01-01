@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\DB;
 class BoardService
 {
     public function __construct(
-        private readonly BacklogService $backlogService
+        private readonly BacklogService $backlogService,
+        private readonly WorkingDayService $workingDayService
     ) {}
 
     /**
@@ -191,6 +192,17 @@ class BoardService
      *         blocked: int,
      *         total_points: int
      *     },
+     *     cardAges: array<int, array{
+     *         days: int,
+     *         label: string,
+     *         long_label: string,
+     *         state: 'neutral'|'warning'|'critical',
+     *         since: string,
+     *         status: string,
+     *         status_label: string,
+     *         tooltip: string,
+     *         aria_label: string
+     *     }>,
      *     matchingCount: int,
      *     totalBoardCount: int
      * }
@@ -230,6 +242,7 @@ class BoardService
                 ),
                 'exceededColumns' => [],
                 'summary' => $emptySummary,
+                'cardAges' => [],
                 'matchingCount' => 0,
                 'totalBoardCount' => 0,
             ];
@@ -252,6 +265,8 @@ class BoardService
         $matchingItems = $query
             ->orderedForBoard()
             ->get();
+
+        $cardAges = $this->workingDayService->cardAgeMapForItems($matchingItems);
 
         $groupedByStatus = $matchingItems->groupBy(
             static fn (WorkItem $item): string => $item->status->value
@@ -298,6 +313,7 @@ class BoardService
             'columns' => $columns,
             'exceededColumns' => $exceededColumns,
             'summary' => $summary,
+            'cardAges' => $cardAges,
             'matchingCount' => $matchingItems->count(),
             'totalBoardCount' => $summary['total'],
         ];

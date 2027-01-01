@@ -600,7 +600,7 @@ Record actual development sessions below this section.
   - `php artisan route:list --except-vendor`: Passed (`32` routes; includes `PATCH projects/{project}/board/wip-limits`).
   - `git diff --check`: Passed (exit code `0`).
   - Dash scan (`[\u2013\u2014]`): Clean across all created and modified files.
-- Status: Ready for Review (`[R]`)
+- Status: Merged via PR #17 ([x], commit `c9d8ab1`); teammate review record not separately logged
 
 ### 2027-01-01: Ticket SF-207 Bug Fix (WIP Limits Modal Counts)
 
@@ -630,4 +630,35 @@ Record actual development sessions below this section.
   - `npm run build`: Passed (`vite v6.4.6`, 2303 modules transformed, built in `3.95s`).
   - `git diff --check`: Passed (exit code `0`).
   - Dash scan (`[\u2013\u2014]`): Clean across all modified files.
+- Status: Merged via PR #17 ([x], commit `c9d8ab1`); teammate review record not separately logged
+
+### 2027-01-01: Ticket SF-208
+
+- Contributor: bunnvisal2025nu-design
+- Ticket: SF-208
+- AI Tool: Google Antigravity CLI
+- AI Model: Gemini Helium (High)
+- Goal: Implement and complete SF-208 Working-Day Card Age on branch `task-2` (following `SF-207` merged at `c9d8ab1` via PR #17), resuming from the interrupted partial implementation without discarding uncommitted changes: create `WorkingDayService` (Monday to Friday, `Asia/Phnom_Penh`, weekend exclusion, `status_changed_at` with `created_at` fallback, neutral/amber/red active thresholds and neutral `Done`), display Status Age on Kanban cards, shared detail drawer, and full work item detail page, synchronize age immediately after drag-and-drop, keyboard, and drawer transitions while preserving age on same-column reorders, refine tooltip/ARIA wording, add All Accessible Projects regression coverage, and update project documentation.
+- Prompt: Resume the interrupted SF-208 Working-Day Card Age implementation on branch `task-2`, audit all partial changes against the 10 approved decisions, and execute the approved continuation plan with Q1: Option A (add `:data-card-age-state` binding and inline SVG clock icon in `detail-drawer.blade.php`), Q2: Option B (refine duplicated `In In Progress` tooltip wording to clear natural English and update matching assertions), and Q3: Option B (add regression coverage for the All Accessible Projects `/board` view). Mark `SF-207` `[x]` (`c9d8ab1`, PR #17), mark `SF-208` `[R]`, keep progress at `7/10` and `17/40`, use isolated SQLite `:memory:` only, preserve SF-206/SF-207 and all uncommitted work, no `.env`/vendor/local DB/dependency/Git write changes, and compare against the `248 tests, 218 deprecated, 1 failed, 29 passed (2939 assertions)` baseline.
+- AI Actions:
+  - Audited `git status`, `git diff`, all 3 untracked SF-208 files (`WorkingDayService.php`, `WorkingDayServiceTest.php`, `BoardCardAgeTest.php`), all 9 modified files from the interrupted session, Pint status (already passing on resumed tree), `git diff --check`, and dash scan.
+  - Preserved all completed SF-208 implementation: `app/Services/WorkingDayService.php`, `BoardService::getBoardData()` shared-snapshot `cardAges`, `BoardController::index()`, `BacklogService::buildDrawerPayload()`, `WorkItemController::show()`, `board/index.blade.php`, `components/work-item/board-card.blade.php`, `work-items/show.blade.php`, and `resources/js/board-transitions.js` (`board-card-age-updated` listener registered before early return, live badge update on `status_changed === true`, full snapshot/rollback).
+  - Applied Q1 Option A in `resources/views/backlog/partials/detail-drawer.blade.php`: added `:data-card-age-state="item?.card_age?.state"` and an inline SVG clock icon inside the `data-drawer-card-age` badge to match `board-card.blade.php` and `work-items/show.blade.php` (keeping Alpine text bound to a child `<span>`).
+  - Applied Q2 Option B in `app/Services/WorkingDayService.php`: refined tooltip from `"In {$statusLabel} for ..."` to `"Status: {$statusLabel} for ..."` and ARIA label from `"Status age: {$longLabel} in {$statusLabel}, ..."` to `"Status age: {$longLabel} ({$statusLabel}), ..."`, removing the doubled `"In In Progress"` phrasing.
+  - Updated matching assertions in `tests/Unit/WorkingDayServiceTest.php` and `tests/Feature/BoardCardAgeTest.php`, added `:data-card-age-state="item?.card_age?.state"` assertion in `BoardCardAgeTest.php`, and applied Q3 Option B by adding `test_all_accessible_projects_board_renders_card_ages_for_authorized_items_only()` to `tests/Feature/BoardCardAgeTest.php`.
+  - Updated `docs/PROJECT-PLAN.md` (`SF-207` `[x]` merged via PR #17 at `c9d8ab1`, Task 2 `7/10`, overall `17/40`, `SF-208` `[R]`), `README.md`, and `docs/AI-LOG.md` (marking both `SF-207` entries merged via PR #17 at `c9d8ab1` and recording this SF-208 entry without duplicates).
+- Files Changed: Created `app/Services/WorkingDayService.php`, `tests/Unit/WorkingDayServiceTest.php`, and `tests/Feature/BoardCardAgeTest.php`. Modified `app/Http/Controllers/BoardController.php`, `app/Http/Controllers/WorkItemController.php`, `app/Services/BacklogService.php`, `app/Services/BoardService.php`, `resources/js/board-transitions.js`, `resources/views/backlog/partials/detail-drawer.blade.php`, `resources/views/board/index.blade.php`, `resources/views/components/work-item/board-card.blade.php`, `resources/views/work-items/show.blade.php`, `docs/PROJECT-PLAN.md`, `docs/AI-LOG.md`, and `README.md`.
+- Manual Review: Pending manual browser verification and teammate PR review before merging into `main`. No database migrations were added or executed.
+- Corrections or Rejected Changes: Refined duplicated `"In In Progress"` tooltip/ARIA wording to natural English (`"Status: In Progress for ..."` and `"Status age: ... (In Progress), ..."`), added missing `:data-card-age-state` binding and clock icon to the detail drawer badge, and added All Accessible Projects board view regression coverage. Note that the earlier Pint failure reported before quota exhaustion had already been resolved in the resumed working tree.
+- Testing Results:
+  - Environment: Windows Server, PHP 8.6.1, isolated SQLite `:memory:` only (no local database migration or record edits).
+  - Pre-SF-208 baseline (`c9d8ab1`): `248 tests, 218 deprecated, 1 failed, 29 passed (2939 assertions)`.
+  - Initial resumed check before polish edits: `262 tests, 232 deprecated, 1 failed, 29 passed (3488 assertions)` in `11.25s`, Pint passed.
+  - Targeted SF-208 tests after polish edits (`tests/Unit/WorkingDayServiceTest.php`, `tests/Feature/BoardCardAgeTest.php`): `14 deprecated, 1 failed (542 assertions)` in `1.09s` (all 8 unit tests and 7 feature tests executed and passed assertions; the standalone failure is the known PHP 8.6 first-HTTP-request `ArraySessionHandler::create_sid()` deprecation).
+  - Full suite after polish edits (`php artisan test --no-coverage`): `263 tests, 233 deprecated, 1 failed, 29 passed (3507 assertions)` in `11.00s` (+15 new SF-208 tests, +568 assertions; sole failure remains the exact pre-existing `Tests\Feature\AuthenticationTest > root redirects guest to login` PHP 8.6 `ArraySessionHandler::create_sid()` error). Zero new failures or regressions.
+  - `php vendor/bin/pint --test`: Passed (`{"tool":"pint","result":"passed"}`).
+  - `npm run build`: Passed (`vite v6.4.6`, 2303 modules transformed, built in `2.89s`).
+  - `php artisan route:list --except-vendor`: Passed (`32` routes; no new routes added).
+  - `git diff --check`: Passed (exit code `0`).
+  - Dash scan (`[\u2013\u2014]`): Clean across all 15 created and modified files.
 - Status: Ready for Review (`[R]`)

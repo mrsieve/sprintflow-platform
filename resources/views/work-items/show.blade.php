@@ -315,6 +315,28 @@
                         <dt class="text-text-secondary">Status</dt>
                         <dd><x-work-item.status-badge :status="$workItem->status" /></dd>
                     </div>
+                    @php
+                        $detailAgeBadgeClass = match ($cardAge['state']) {
+                            'critical' => 'bg-red-50 text-red-800 ring-red-200/80',
+                            'warning' => 'bg-amber-50 text-amber-800 ring-amber-200/80',
+                            default => 'bg-slate-100 text-text-secondary ring-slate-200/80',
+                        };
+                    @endphp
+                    <div class="flex items-center justify-between gap-2">
+                        <dt class="text-text-secondary">Status Age</dt>
+                        <dd>
+                            <span
+                                data-detail-card-age
+                                data-card-age-state="{{ $cardAge['state'] }}"
+                                title="{{ $cardAge['tooltip'] }}"
+                                aria-label="{{ $cardAge['aria_label'] }}"
+                                class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ring-1 ring-inset {{ $detailAgeBadgeClass }}"
+                            >
+                                <i data-lucide="clock" class="h-3 w-3 shrink-0" aria-hidden="true"></i>
+                                <span>{{ $cardAge['long_label'] }}</span>
+                            </span>
+                        </dd>
+                    </div>
                     <div class="flex items-center justify-between gap-2">
                         <dt class="text-text-secondary">Status Changed</dt>
                         <dd class="font-medium tabular-nums text-text-primary">

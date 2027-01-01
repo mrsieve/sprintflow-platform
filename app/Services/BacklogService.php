@@ -28,7 +28,8 @@ class BacklogService
     ];
 
     public function __construct(
-        private readonly WorkItemService $workItemService
+        private readonly WorkItemService $workItemService,
+        private readonly WorkingDayService $workingDayService
     ) {}
 
     /**
@@ -331,6 +332,7 @@ class BacklogService
             'reopened_count' => (int) $workItem->reopened_count,
             'is_reopened' => $workItem->isReopened(),
             'status_changed_at' => $workItem->status_changed_at?->format('Y-m-d H:i'),
+            'card_age' => $this->workingDayService->cardAge($workItem),
             'created_at' => $workItem->created_at?->format('Y-m-d H:i'),
             'updated_at' => $workItem->updated_at?->format('Y-m-d H:i'),
             'status_options' => array_map(
