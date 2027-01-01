@@ -54,7 +54,7 @@ class WorkItemManagementTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_navigation_keeps_backlog_disabled_and_hides_sprints_for_lite_projects(): void
+    public function test_navigation_enables_backlog_and_hides_sprints_for_lite_projects(): void
     {
         $pm = User::factory()->projectManager()->create();
         $liteProject = Project::factory()->lite()->active()->create([
@@ -68,10 +68,13 @@ class WorkItemManagementTest extends TestCase
         $items = collect($response->viewData('navigationGroups'))
             ->flatMap(fn (array $group) => $group['items']);
 
-        $this->assertFalse($items->firstWhere('key', 'backlog')['enabled']);
-        $this->assertNull($items->firstWhere('key', 'backlog')['url']);
+        $this->assertTrue($items->firstWhere('key', 'backlog')['enabled']);
+        $this->assertSame(
+            route('backlog.index', ['project' => $liteProject->key]),
+            $items->firstWhere('key', 'backlog')['url']
+        );
         $this->assertNull($items->firstWhere('key', 'sprints'));
-        $this->assertSame(6, $items->where('enabled', false)->count());
+        $this->assertSame(5, $items->where('enabled', false)->count());
         $response->assertDontSee("\u{2014}");
         $response->assertDontSee("\u{2013}");
     }

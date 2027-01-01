@@ -1,0 +1,473 @@
+<div
+    x-data="{
+        open: false,
+        loading: false,
+        error: null,
+        lastUrl: null,
+        item: null,
+        previousFocus: null,
+        selectedParentId: '',
+        savingParent: false,
+        parentError: null,
+        parentSuccess: null,
+        parentChanged: false,
+        csrfToken: document.querySelector('meta[name=\'csrf-token\']')?.getAttribute('content') ?? '',
+
+        async openDrawer(url) {
+            if (!url) return;
+
+            if (!this.open) {
+                this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                this.open = true;
+                document.body.classList.add('overflow-hidden');
+            }
+
+            this.lastUrl = url;
+            this.loading = true;
+            this.error = null;
+            this.parentError = null;
+            this.parentSuccess = null;
+
+            try {
+                const response = await fetch(url, {
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                });
+
+                if (response.status === 403) {
+                    throw new Error('You do not have permission to view this work item.');
+                }
+
+                if (response.status === 404) {
+                    throw new Error('This work item could not be found or has been deleted.');
+                }
+
+                if (!response.ok) {
+                    throw new Error('Unable to load work item details. Please try again.');
+                }
+
+                const payload = await response.json();
+                this.item = payload;
+                this.selectedParentId = payload.parent ? String(payload.parent.id) : '';
+                this.$nextTick(() => {
+                    this.$refs.closeBtn?.focus();
+                });
+            } catch (err) {
+                this.item = null;
+                this.error = err instanceof Error ? err.message : 'Unable to load work item details.';
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        close() {
+            if (!this.open) return;
+
+            const shouldReload = this.parentChanged;
+            this.open = false;
+            this.error = null;
+            this.parentError = null;
+            this.parentSuccess = null;
+            this.parentChanged = false;
+            document.body.classList.remove('overflow-hidden');
+
+            if (shouldReload) {
+                window.location.reload();
+                return;
+            }
+
+            const target = this.previousFocus;
+            this.previousFocus = null;
+            if (target && document.contains(target)) {
+                this.$nextTick(() => target.focus());
+            }
+        },
+
+        async saveParent() {
+            if (!this.item || !this.item.urls?.parent_update) return;
+
+            this.savingParent = true;
+            this.parentError = null;
+            this.parentSuccess = null;
+
+            try {
+                const response = await fetch(this.item.urls.parent_update, {
+                    method: 'PATCH',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': this.csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: JSON.stringify({
+                        parent_id: this.selectedParentId === '' ? null : Number(this.selectedParentId),
+                    }),
+                });
+
+                const data = await response.json().catch(() => ({}));
+
+                if (response.status === 422) {
+                    const messages = data?.errors?.parent_id;
+                    this.parentError = Array.isArray(messages) && messages.length > 0
+                        ? messages[0]
+                        : (data?.message ?? 'Invalid parent Epic selection.');
+                    return;
+                }
+
+                if (response.status === 403) {
+                    this.parentError = 'You do not have permission to change the parent Epic.';
+                    return;
+                }
+
+                if (!response.ok) {
+                    this.parentError = 'Unable to update parent Epic. Please try again.';
+                    return;
+                }
+
+                if (data?.item) {
+                    this.item = data.item;
+                    this.selectedParentId = data.item.parent ? String(data.item.parent.id) : '';
+                }
+
+                this.parentChanged = true;
+                this.parentSuccess = data?.message ?? 'Parent Epic updated.';
+            } catch {
+                this.parentError = 'Network error while updating parent Epic. Please try again.';
+            } finally {
+                this.savingParent = false;
+            }
+        },
+
+        typeBadgeClass(value) {
+            return {
+                epic: 'bg-indigo-50 text-accent ring-indigo-200/70',
+                story: 'bg-blue-50 text-primary ring-blue-200/70',
+                task: 'bg-green-50 text-green-700 ring-green-200/80',
+                bug: 'bg-red-50 text-red-700 ring-red-200/80',
+            }[value] ?? 'bg-slate-100 text-slate-700 ring-slate-200/80';
+        },
+
+        priorityBadgeClass(value) {
+            return {
+                low: 'bg-slate-100 text-slate-700 ring-slate-200/80',
+                medium: 'bg-sky-50 text-sky-700 ring-sky-200/80',
+                high: 'bg-amber-50 text-amber-700 ring-amber-200/80',
+                urgent: 'bg-red-50 text-red-700 ring-red-200/80',
+            }[value] ?? 'bg-slate-100 text-slate-700 ring-slate-200/80';
+        },
+
+        statusBadgeClass(value) {
+            return {
+                todo: 'bg-slate-100 text-slate-700 ring-slate-200/80',
+                in_progress: 'bg-blue-50 text-primary ring-blue-200/70',
+                review: 'bg-amber-50 text-amber-700 ring-amber-200/80',
+                done: 'bg-green-50 text-green-700 ring-green-200/80',
+            }[value] ?? 'bg-slate-100 text-slate-700 ring-slate-200/80';
+        },
+
+        requestDelete() {
+            if (!this.item || !this.item.permissions?.can_delete) return;
+
+            this.open = false;
+            document.body.classList.remove('overflow-hidden');
+            this.$dispatch('prepare-delete-work-item', {
+                url: this.item.urls.delete,
+                key: this.item.item_key,
+                title: this.item.title,
+                isEpic: Boolean(this.item.is_epic),
+                childCount: Number(this.item.children_count ?? 0),
+            });
+            this.$dispatch('open-modal', 'delete-work-item');
+        }
+    }"
+    @open-work-item-drawer.window="openDrawer($event.detail.url)"
+    @keydown.escape.window="if (open) close()"
+    x-show="open"
+    x-cloak
+    class="fixed inset-0 z-50 flex justify-end"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="backlog-drawer-title"
+>
+    {{-- Backdrop --}}
+    <div
+        x-show="open"
+        x-transition:enter="transition ease-out duration-200"
+        x-transition:enter-start="opacity-0"
+        x-transition:enter-end="opacity-100"
+        x-transition:leave="transition ease-in duration-150"
+        x-transition:leave-start="opacity-100"
+        x-transition:leave-end="opacity-0"
+        @click="close()"
+        class="fixed inset-0 bg-slate-900/45 backdrop-blur-[1px]"
+        aria-hidden="true"
+    ></div>
+
+    {{-- Slide-over Panel --}}
+    <aside
+        x-show="open"
+        x-transition:enter="transition ease-out duration-200"
+        x-transition:enter-start="translate-x-full"
+        x-transition:enter-end="translate-x-0"
+        x-transition:leave="transition ease-in duration-150"
+        x-transition:leave-start="translate-x-0"
+        x-transition:leave-end="translate-x-full"
+        class="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-border bg-surface shadow-2xl"
+    >
+        {{-- Header --}}
+        <div class="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-4">
+            <div class="min-w-0 flex-1">
+                <template x-if="item">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold tracking-wide text-primary ring-1 ring-inset ring-blue-200/70" x-text="item.project.key"></span>
+                        <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold tracking-wide text-text-primary" x-text="item.item_key"></span>
+                        <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset" :class="typeBadgeClass(item.type.value)" x-text="item.type.label"></span>
+                        <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset" :class="priorityBadgeClass(item.priority.value)" x-text="item.priority.label"></span>
+                        <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset" :class="statusBadgeClass(item.status.value)" x-text="item.status.label"></span>
+                    </div>
+                </template>
+                <h2 id="backlog-drawer-title" class="mt-2 text-base font-semibold leading-snug text-text-primary">
+                    <span x-show="loading && !item">Loading work item...</span>
+                    <span x-show="!loading && error">Work item unavailable</span>
+                    <span x-show="item" x-text="item?.title"></span>
+                </h2>
+            </div>
+
+            <button
+                type="button"
+                x-ref="closeBtn"
+                @click="close()"
+                aria-label="Close work item details"
+                class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-secondary transition-colors duration-150 hover:bg-slate-100 hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-blue-200"
+            >
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 6 6 18" />
+                    <path d="m6 6 12 12" />
+                </svg>
+            </button>
+        </div>
+
+        {{-- Body --}}
+        <div class="flex-1 overflow-y-auto px-5 py-5">
+            {{-- Loading State --}}
+            <div x-show="loading" class="flex flex-col items-center justify-center py-14 text-center" role="status" aria-live="polite">
+                <svg class="h-7 w-7 animate-spin text-primary" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                    <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V1a11 11 0 0 0-11 11h3z"></path>
+                </svg>
+                <p class="mt-3 text-sm font-medium text-text-secondary">Loading work item details...</p>
+            </div>
+
+            {{-- Error State --}}
+            <div x-show="!loading && error" class="rounded-xl border border-red-200 bg-red-50/70 p-4 text-center" role="alert">
+                <p class="text-sm font-medium text-danger" x-text="error"></p>
+                <button
+                    type="button"
+                    @click="openDrawer(lastUrl)"
+                    class="mt-3 inline-flex items-center justify-center rounded-lg border border-red-200 bg-surface px-3 py-1.5 text-xs font-medium text-text-primary transition-colors duration-150 hover:bg-background focus:outline-none focus:ring-2 focus:ring-red-200"
+                >
+                    Retry
+                </button>
+            </div>
+
+            {{-- Item Details --}}
+            <div x-show="!loading && !error && item" class="space-y-5">
+                {{-- Parent Epic Relationship --}}
+                <template x-if="item && !item.is_epic">
+                    <section class="rounded-lg border border-border bg-background/60 p-4">
+                        <h3 class="text-xs font-semibold uppercase tracking-wide text-text-secondary">Parent Epic</h3>
+
+                        <div class="mt-2" x-show="item.parent">
+                            <button
+                                type="button"
+                                @click="openDrawer(item.parent.detail_url)"
+                                class="flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-left transition-colors duration-150 hover:border-primary/40 hover:bg-blue-50/40 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                            >
+                                <span class="min-w-0">
+                                    <span class="block text-[11px] font-semibold text-accent" x-text="item.parent?.item_key"></span>
+                                    <span class="block truncate text-sm font-medium text-text-primary" x-text="item.parent?.title"></span>
+                                </span>
+                                <span class="shrink-0 text-[11px] font-medium text-text-secondary" x-text="item.parent?.status_label"></span>
+                            </button>
+                        </div>
+
+                        <p x-show="!item.parent" class="mt-1.5 text-xs italic text-text-secondary">
+                            Not linked to an Epic.
+                        </p>
+
+                        <template x-if="item.permissions?.can_update">
+                            <form @submit.prevent="saveParent()" class="mt-3 space-y-2 border-t border-border pt-3">
+                                <label for="drawer-parent-epic" class="block text-xs font-medium text-text-primary">
+                                    Change Parent Epic (same project only)
+                                </label>
+                                <div class="flex flex-col gap-2 sm:flex-row">
+                                    <select
+                                        id="drawer-parent-epic"
+                                        x-model="selectedParentId"
+                                        :disabled="savingParent"
+                                        class="block w-full flex-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-text-primary focus:border-primary focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:opacity-60"
+                                    >
+                                        <option value="">No Parent Epic</option>
+                                        <template x-for="epic in item.available_epics" :key="epic.id">
+                                            <option :value="String(epic.id)" x-text="epic.item_key + ' - ' + epic.title"></option>
+                                        </template>
+                                    </select>
+                                    <button
+                                        type="submit"
+                                        :disabled="savingParent"
+                                        class="inline-flex shrink-0 items-center justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                        <span x-show="!savingParent">Save</span>
+                                        <span x-show="savingParent">Saving...</span>
+                                    </button>
+                                </div>
+                                <p x-show="parentError" class="text-xs font-medium text-danger" role="alert" x-text="parentError"></p>
+                                <div x-show="parentSuccess" class="flex items-center justify-between gap-2 text-xs text-green-700" role="status">
+                                    <span x-text="parentSuccess"></span>
+                                    <button
+                                        type="button"
+                                        @click="window.location.reload()"
+                                        class="font-semibold underline hover:text-green-900 focus:outline-none"
+                                    >
+                                        Refresh list
+                                    </button>
+                                </div>
+                            </form>
+                        </template>
+                    </section>
+                </template>
+
+                {{-- Description --}}
+                <section>
+                    <h3 class="text-xs font-semibold uppercase tracking-wide text-text-secondary">Description</h3>
+                    <p
+                        x-show="item && item.description"
+                        class="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-text-primary"
+                        x-text="item?.description"
+                    ></p>
+                    <p x-show="item && !item.description" class="mt-1.5 text-sm italic text-text-secondary">
+                        No description provided.
+                    </p>
+                </section>
+
+                {{-- Acceptance Criteria --}}
+                <section class="border-t border-border pt-4">
+                    <h3 class="text-xs font-semibold uppercase tracking-wide text-text-secondary">Acceptance Criteria</h3>
+                    <p
+                        x-show="item && item.acceptance_criteria"
+                        class="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-text-primary"
+                        x-text="item?.acceptance_criteria"
+                    ></p>
+                    <p x-show="item && !item.acceptance_criteria" class="mt-1.5 text-sm italic text-text-secondary">
+                        No acceptance criteria specified.
+                    </p>
+                </section>
+
+                {{-- Child Work Items (when viewing an Epic) --}}
+                <template x-if="item && item.is_epic">
+                    <section class="border-t border-border pt-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="text-xs font-semibold uppercase tracking-wide text-text-secondary">Child Work Items</h3>
+                            <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-text-secondary" x-text="item.children.length"></span>
+                        </div>
+
+                        <p x-show="item.children.length === 0" class="mt-2 text-xs italic text-text-secondary">
+                            No child work items linked to this Epic yet.
+                        </p>
+
+                        <ul x-show="item.children.length > 0" class="mt-2 divide-y divide-border rounded-lg border border-border bg-background/40">
+                            <template x-for="child in item.children" :key="child.id">
+                                <li>
+                                    <button
+                                        type="button"
+                                        @click="openDrawer(child.detail_url)"
+                                        class="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors duration-150 hover:bg-surface focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-200"
+                                    >
+                                        <span class="min-w-0">
+                                            <span class="block text-[11px] font-semibold text-text-secondary" x-text="child.item_key"></span>
+                                            <span class="block truncate text-xs font-medium text-text-primary" x-text="child.title"></span>
+                                        </span>
+                                        <span class="flex shrink-0 items-center gap-1.5">
+                                            <span class="rounded-full px-2 py-0.5 text-[10px] font-medium ring-1 ring-inset" :class="priorityBadgeClass(child.priority.value)" x-text="child.priority.label"></span>
+                                            <span class="rounded-full px-2 py-0.5 text-[10px] font-medium ring-1 ring-inset" :class="statusBadgeClass(child.status.value)" x-text="child.status.label"></span>
+                                        </span>
+                                    </button>
+                                </li>
+                            </template>
+                        </ul>
+                    </section>
+                </template>
+
+                {{-- Planning and People Metadata --}}
+                <section class="border-t border-border pt-4">
+                    <h3 class="text-xs font-semibold uppercase tracking-wide text-text-secondary">Details</h3>
+                    <dl class="mt-2.5 divide-y divide-border rounded-lg border border-border bg-background/40 px-3.5 text-xs">
+                        <div class="flex items-center justify-between gap-3 py-2.5">
+                            <dt class="text-text-secondary">Project</dt>
+                            <dd>
+                                <a :href="item?.project?.url" class="font-semibold text-primary hover:underline" x-text="item ? (item.project.key + ' - ' + item.project.name) : ''"></a>
+                            </dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 py-2.5">
+                            <dt class="text-text-secondary">Assignee</dt>
+                            <dd class="font-medium text-text-primary" x-text="item?.assignee ? (item.assignee.name + ' (' + item.assignee.role_label + ')') : 'Unassigned'"></dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 py-2.5">
+                            <dt class="text-text-secondary">Reporter</dt>
+                            <dd class="font-medium text-text-primary" x-text="item?.reporter ? item.reporter.name : 'Unknown'"></dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 py-2.5">
+                            <dt class="text-text-secondary">Story Points</dt>
+                            <dd class="font-semibold tabular-nums text-text-primary" x-text="item?.story_points ?? 0"></dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 py-2.5">
+                            <dt class="text-text-secondary">Estimated Time</dt>
+                            <dd class="font-medium tabular-nums text-text-primary" x-text="item?.estimated_time ?? 'Not set'"></dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 py-2.5">
+                            <dt class="text-text-secondary">Due Date</dt>
+                            <dd class="font-medium tabular-nums text-text-primary" x-text="item?.due_date ?? 'Not set'"></dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 py-2.5">
+                            <dt class="text-text-secondary">Updated</dt>
+                            <dd class="font-medium tabular-nums text-text-primary" x-text="item?.updated_at ?? 'N/A'"></dd>
+                        </div>
+                    </dl>
+                </section>
+            </div>
+        </div>
+
+        {{-- Footer Actions --}}
+        <div x-show="item && !loading" class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-background/60 px-5 py-3.5">
+            <div class="flex items-center gap-2">
+                <a
+                    :href="item?.urls?.show"
+                    class="inline-flex items-center justify-center rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-primary transition-colors duration-150 hover:bg-background focus:outline-none focus:ring-2 focus:ring-blue-200"
+                >
+                    Open Full Page
+                </a>
+
+                <template x-if="item?.permissions?.can_update">
+                    <a
+                        :href="item?.urls?.edit"
+                        class="inline-flex items-center justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-blue-300"
+                    >
+                        Edit
+                    </a>
+                </template>
+            </div>
+
+            <template x-if="item?.permissions?.can_delete">
+                <button
+                    type="button"
+                    @click="requestDelete()"
+                    class="inline-flex items-center justify-center rounded-lg border border-red-200 bg-surface px-3 py-1.5 text-xs font-medium text-danger transition-colors duration-150 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-200"
+                >
+                    Delete
+                </button>
+            </template>
+        </div>
+    </aside>
+</div>
