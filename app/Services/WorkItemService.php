@@ -377,6 +377,139 @@ class WorkItemService
     }
 
     /**
+     * Mark a work item as blocked, or update its blocking details while preserving
+     * the original blocked_at timestamp.
+     *
+     * @return array{work_item: WorkItem, was_already_blocked: bool, blocked_count: int}
+     *
+     * @throws ValidationException
+     */
+    public function block(Project $project, WorkItem $workItem, string $reason, int $ownerId): array
+    {
+        abort_if(! $workItem->belongsToProject($project), 404);
+
+        return DB::transaction(function () use ($project, $workItem, $reason, $ownerId): array {
+            $lockedItem = WorkItem::query()
+                ->forProject($project)
+                ->whereKey($workItem->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($lockedItem === null) {
+                abort(404);
+            }
+
+            $trimmedReason = trim($reason);
+            if ($trimmedReason === '') {
+                throw ValidationException::withMessages([
+                    'blocked_reason' => 'Please provide a reason for blocking this work item.',
+                ]);
+            }
+
+            if (mb_strlen($trimmedReason) > 1000) {
+                throw ValidationException::withMessages([
+                    'blocked_reason' => 'The blocking reason must not exceed 1000 characters.',
+                ]);
+            }
+
+            $wasAlreadyBlocked = $lockedItem->isBlocked();
+
+            if (! $wasAlreadyBlocked && $lockedItem->isDone()) {
+                throw ValidationException::withMessages([
+                    'blocked_reason' => 'Completed work items cannot be blocked. Reopen the item first.',
+                ]);
+            }
+
+            if (! $this->isEligibleAssignee($project, $ownerId)) {
+                throw ValidationException::withMessages([
+                    'blocked_owner_id' => 'The selected responsible owner must be an active member of this project.',
+                ]);
+            }
+
+            $blockedAt = $wasAlreadyBlocked && $lockedItem->blocked_at !== null
+                ? $lockedItem->blocked_at
+                : now();
+
+            $lockedItem->forceFill([
+                'is_blocked' => true,
+                'blocked_reason' => $trimmedReason,
+                'blocked_owner_id' => $ownerId,
+                'blocked_at' => $blockedAt,
+            ])->save();
+
+            $lockedItem->setRelation('project', $project);
+            $lockedItem->load([
+                'parent:id,project_id,item_key,title,type,status',
+                'assignee:id,name,email,role,avatar,is_active',
+                'reporter:id,name,email,role,avatar',
+                'blockedOwner:id,name,email,role,avatar,is_active',
+            ]);
+
+            $blockedCount = WorkItem::query()
+                ->forProject($project)
+                ->blocked()
+                ->count();
+
+            return [
+                'work_item' => $lockedItem,
+                'was_already_blocked' => $wasAlreadyBlocked,
+                'blocked_count' => $blockedCount,
+            ];
+        });
+    }
+
+    /**
+     * Clear blocking state and metadata for a work item without altering status,
+     * lifecycle timestamps, card age, history, or ordering.
+     *
+     * @return array{work_item: WorkItem, was_blocked: bool, blocked_count: int}
+     */
+    public function unblock(Project $project, WorkItem $workItem): array
+    {
+        abort_if(! $workItem->belongsToProject($project), 404);
+
+        return DB::transaction(static function () use ($project, $workItem): array {
+            $lockedItem = WorkItem::query()
+                ->forProject($project)
+                ->whereKey($workItem->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($lockedItem === null) {
+                abort(404);
+            }
+
+            $wasBlocked = $lockedItem->isBlocked();
+
+            $lockedItem->forceFill([
+                'is_blocked' => false,
+                'blocked_reason' => null,
+                'blocked_owner_id' => null,
+                'blocked_at' => null,
+            ])->save();
+
+            $lockedItem->setRelation('project', $project);
+            $lockedItem->load([
+                'parent:id,project_id,item_key,title,type,status',
+                'assignee:id,name,email,role,avatar,is_active',
+                'reporter:id,name,email,role,avatar',
+                'blockedOwner:id,name,email,role,avatar,is_active',
+            ]);
+
+            $blockedCount = WorkItem::query()
+                ->forProject($project)
+                ->blocked()
+                ->count();
+
+            return [
+                'work_item' => $lockedItem,
+                'was_blocked' => $wasBlocked,
+                'blocked_count' => $blockedCount,
+            ];
+        });
+    }
+
+    /**
      * Soft-delete a work item. Epics with active non-deleted children cannot be deleted.
      *
      * @throws ValidationException

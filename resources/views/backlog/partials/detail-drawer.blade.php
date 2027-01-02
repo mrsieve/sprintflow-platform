@@ -17,6 +17,13 @@
         statusSuccess: null,
         statusWarning: null,
         stateChanged: false,
+        editingBlock: false,
+        blockReason: '',
+        blockOwnerId: '',
+        savingBlock: false,
+        blockError: null,
+        blockSuccess: null,
+        confirmingUnblock: false,
         csrfToken: document.querySelector('meta[name=\'csrf-token\']')?.getAttribute('content') ?? '',
 
         async openDrawer(url) {
@@ -36,6 +43,10 @@
             this.statusError = null;
             this.statusSuccess = null;
             this.statusWarning = null;
+            this.editingBlock = false;
+            this.blockError = null;
+            this.blockSuccess = null;
+            this.confirmingUnblock = false;
 
             try {
                 const response = await fetch(url, {
@@ -61,6 +72,8 @@
                 this.item = payload;
                 this.selectedParentId = payload.parent ? String(payload.parent.id) : '';
                 this.selectedStatus = payload.status?.value ?? '';
+                this.blockReason = payload.blocked_reason ?? '';
+                this.blockOwnerId = payload.blocked_owner ? String(payload.blocked_owner.id) : '';
                 this.$nextTick(() => {
                     this.$refs.closeBtn?.focus();
                 });
@@ -85,6 +98,10 @@
             this.statusSuccess = null;
             this.statusWarning = null;
             this.stateChanged = false;
+            this.editingBlock = false;
+            this.blockError = null;
+            this.blockSuccess = null;
+            this.confirmingUnblock = false;
             document.body.classList.remove('overflow-hidden');
 
             if (shouldReload) {
@@ -253,6 +270,190 @@
             }
         },
 
+        startBlockForm() {
+            if (!this.item) return;
+
+            this.blockReason = this.item.blocked_reason ?? '';
+            this.blockOwnerId = this.item.blocked_owner ? String(this.item.blocked_owner.id) : '';
+            this.blockError = null;
+            this.blockSuccess = null;
+            this.confirmingUnblock = false;
+            this.editingBlock = true;
+        },
+
+        cancelBlockForm() {
+            this.editingBlock = false;
+            this.blockError = null;
+            this.blockReason = this.item?.blocked_reason ?? '';
+            this.blockOwnerId = this.item?.blocked_owner ? String(this.item.blocked_owner.id) : '';
+        },
+
+        async saveBlock() {
+            if (!this.item || !this.item.urls?.block) return;
+
+            const wasBlocked = Boolean(this.item.is_blocked);
+            const trimmedReason = String(this.blockReason ?? '').trim();
+
+            if (trimmedReason === '') {
+                this.blockError = 'Please provide a reason for blocking this work item.';
+                return;
+            }
+
+            if (this.blockOwnerId === '') {
+                this.blockError = 'Please select a responsible owner for this blocked work item.';
+                return;
+            }
+
+            this.savingBlock = true;
+            this.blockError = null;
+            this.blockSuccess = null;
+
+            try {
+                const response = await fetch(this.item.urls.block, {
+                    method: 'PATCH',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': this.csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: JSON.stringify({
+                        blocked_reason: trimmedReason,
+                        blocked_owner_id: Number(this.blockOwnerId),
+                    }),
+                });
+
+                const data = await response.json().catch(() => ({}));
+
+                if (response.status === 422) {
+                    const reasonErrors = data?.errors?.blocked_reason;
+                    const ownerErrors = data?.errors?.blocked_owner_id;
+                    if (Array.isArray(reasonErrors) && reasonErrors.length > 0) {
+                        this.blockError = reasonErrors[0];
+                    } else if (Array.isArray(ownerErrors) && ownerErrors.length > 0) {
+                        this.blockError = ownerErrors[0];
+                    } else {
+                        this.blockError = data?.message ?? 'Invalid blocking details.';
+                    }
+                    return;
+                }
+
+                if (response.status === 403) {
+                    this.blockError = 'You do not have permission to block this work item.';
+                    return;
+                }
+
+                if (!response.ok) {
+                    this.blockError = 'Unable to save blocking details. Please try again.';
+                    return;
+                }
+
+                if (data?.item) {
+                    this.item = data.item;
+                    this.blockReason = data.item.blocked_reason ?? '';
+                    this.blockOwnerId = data.item.blocked_owner ? String(data.item.blocked_owner.id) : '';
+                }
+
+                this.editingBlock = false;
+                this.confirmingUnblock = false;
+                this.blockSuccess = data?.message ?? 'Work item blocked.';
+
+                window.dispatchEvent(new CustomEvent('work-item-blocked-updated', {
+                    detail: {
+                        workItemId: this.item.id,
+                        isBlocked: true,
+                        blockedReason: this.item.blocked_reason,
+                        blockedOwner: this.item.blocked_owner,
+                        blockedAt: this.item.blocked_at,
+                        blockedAge: this.item.blocked_age,
+                        blockedCount: typeof data?.blocked_count === 'number' ? data.blocked_count : null,
+                        delta: wasBlocked ? 0 : 1,
+                        message: this.blockSuccess,
+                    },
+                }));
+
+                window.dispatchEvent(new CustomEvent('toast', {
+                    detail: { message: this.blockSuccess, type: 'success' },
+                }));
+            } catch {
+                this.blockError = 'Network error while saving blocking details. Please try again.';
+            } finally {
+                this.savingBlock = false;
+            }
+        },
+
+        async confirmUnblock() {
+            if (!this.item || !this.item.urls?.unblock) return;
+
+            const wasBlocked = Boolean(this.item.is_blocked);
+            this.savingBlock = true;
+            this.blockError = null;
+            this.blockSuccess = null;
+
+            try {
+                const response = await fetch(this.item.urls.unblock, {
+                    method: 'PATCH',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': this.csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                });
+
+                const data = await response.json().catch(() => ({}));
+
+                if (response.status === 403) {
+                    this.blockError = 'You do not have permission to unblock this work item.';
+                    return;
+                }
+
+                if (!response.ok) {
+                    this.blockError = 'Unable to unblock this work item. Please try again.';
+                    return;
+                }
+
+                if (data?.item) {
+                    this.item = data.item;
+                    this.blockReason = '';
+                    this.blockOwnerId = '';
+                }
+
+                this.editingBlock = false;
+                this.confirmingUnblock = false;
+                this.blockSuccess = data?.message ?? 'Work item unblocked.';
+
+                window.dispatchEvent(new CustomEvent('work-item-blocked-updated', {
+                    detail: {
+                        workItemId: this.item.id,
+                        isBlocked: false,
+                        blockedReason: null,
+                        blockedOwner: null,
+                        blockedAt: null,
+                        blockedAge: null,
+                        blockedCount: typeof data?.blocked_count === 'number' ? data.blocked_count : null,
+                        delta: wasBlocked ? -1 : 0,
+                        message: this.blockSuccess,
+                    },
+                }));
+
+                window.dispatchEvent(new CustomEvent('toast', {
+                    detail: { message: this.blockSuccess, type: 'success' },
+                }));
+            } catch {
+                this.blockError = 'Network error while unblocking work item. Please try again.';
+            } finally {
+                this.savingBlock = false;
+            }
+        },
+
+        blockedBadgeClass(state) {
+            return {
+                critical: 'bg-red-100 text-red-900 ring-red-300',
+                blocked: 'bg-red-50 text-red-700 ring-red-200/80',
+            }[state] ?? 'bg-red-50 text-red-700 ring-red-200/80';
+        },
+
         typeBadgeClass(value) {
             return {
                 epic: 'bg-indigo-50 text-accent ring-indigo-200/70',
@@ -347,6 +548,20 @@
                         <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset" :class="typeBadgeClass(item.type.value)" x-text="item.type.label"></span>
                         <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset" :class="priorityBadgeClass(item.priority.value)" x-text="item.priority.label"></span>
                         <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset" :class="statusBadgeClass(item.status.value)" x-text="item.status.label"></span>
+                        <span
+                            x-show="item.is_blocked"
+                            data-drawer-header-blocked-badge
+                            class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ring-1 ring-inset"
+                            :class="blockedBadgeClass(item.blocked_age?.state)"
+                            :title="item.blocked_age?.tooltip"
+                        >
+                            <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+                                <path d="M12 9v4" />
+                                <path d="M12 17h.01" />
+                            </svg>
+                            <span x-text="item.blocked_age ? ('Blocked ' + item.blocked_age.label) : 'Blocked'"></span>
+                        </span>
                     </div>
                 </template>
                 <h2 id="backlog-drawer-title" class="mt-2 text-base font-semibold leading-snug text-text-primary">
@@ -450,6 +665,172 @@
                                 </button>
                             </div>
                         </form>
+                    </section>
+                </template>
+
+                {{-- Blocking Status Section --}}
+                <template x-if="item">
+                    <section
+                        data-drawer-blocking-section
+                        class="rounded-lg border p-4"
+                        :class="item.is_blocked ? (item.blocked_age?.exceeds_attention_threshold ? 'border-red-300 bg-red-50/80' : 'border-red-200 bg-red-50/60') : 'border-border bg-background/60'"
+                    >
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <h3 class="text-xs font-semibold uppercase tracking-wide" :class="item.is_blocked ? 'text-red-900' : 'text-text-secondary'">
+                                    Blocking Status
+                                </h3>
+                                <span
+                                    x-show="item.is_blocked && item.blocked_age?.exceeds_attention_threshold"
+                                    class="inline-flex items-center rounded-full bg-red-200/90 px-2 py-0.5 text-[10px] font-semibold text-red-950"
+                                >
+                                    Over 3 working days
+                                </span>
+                            </div>
+
+                            <div class="flex items-center gap-1.5" x-show="!editingBlock && !confirmingUnblock">
+                                <template x-if="!item.is_blocked && item.permissions?.can_start_block">
+                                    <button
+                                        type="button"
+                                        data-drawer-block-trigger
+                                        @click="startBlockForm()"
+                                        class="inline-flex items-center justify-center rounded-md border border-red-200 bg-surface px-2.5 py-1 text-[11px] font-medium text-danger transition-colors duration-150 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                    >
+                                        Block Item
+                                    </button>
+                                </template>
+
+                                <template x-if="item.is_blocked && item.permissions?.can_block">
+                                    <button
+                                        type="button"
+                                        data-drawer-edit-block-trigger
+                                        @click="startBlockForm()"
+                                        class="inline-flex items-center justify-center rounded-md border border-red-200 bg-surface px-2.5 py-1 text-[11px] font-medium text-red-800 transition-colors duration-150 hover:bg-red-100/70 focus:outline-none focus:ring-2 focus:ring-red-200"
+                                    >
+                                        Edit Block
+                                    </button>
+                                </template>
+
+                                <template x-if="item.is_blocked && item.permissions?.can_unblock">
+                                    <button
+                                        type="button"
+                                        data-drawer-unblock-trigger
+                                        @click="confirmingUnblock = true; blockError = null; blockSuccess = null"
+                                        class="inline-flex items-center justify-center rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-white transition-colors duration-150 hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-blue-300"
+                                    >
+                                        Unblock
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+
+                        {{-- Blocked Read-Only Summary --}}
+                        <div x-show="item.is_blocked && !editingBlock" class="mt-2.5 space-y-2 text-xs text-red-900">
+                            <p class="whitespace-pre-line font-medium text-red-950" x-text="item.blocked_reason"></p>
+                            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-red-800">
+                                <span>
+                                    Owner:
+                                    <span class="font-semibold text-red-950" x-text="item.blocked_owner ? (item.blocked_owner.name + ' (' + item.blocked_owner.role_label + ')') : 'Unassigned'"></span>
+                                </span>
+                                <span x-show="item.blocked_age">
+                                    Duration:
+                                    <span class="font-semibold tabular-nums text-red-950" :title="item.blocked_age?.tooltip" x-text="item.blocked_age?.long_label"></span>
+                                </span>
+                                <span x-show="item.blocked_at">
+                                    Since:
+                                    <span class="font-medium tabular-nums" x-text="item.blocked_at"></span>
+                                </span>
+                            </div>
+                        </div>
+
+                        {{-- Unblocked Summary --}}
+                        <p x-show="!item.is_blocked && !editingBlock" class="mt-1.5 text-xs text-text-secondary">
+                            <span x-show="!(item.permissions?.can_block && item.status?.value === 'done')">Not blocked.</span>
+                            <span x-show="item.permissions?.can_block && item.status?.value === 'done'">Not blocked. Completed work items must be reopened before blocking.</span>
+                        </p>
+
+                        {{-- Inline Unblock Confirmation --}}
+                        <div x-show="confirmingUnblock" class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200 bg-surface px-3 py-2 text-xs">
+                            <span class="font-medium text-text-primary">Confirm resolving this blocker?</span>
+                            <div class="flex items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    @click="confirmingUnblock = false"
+                                    :disabled="savingBlock"
+                                    class="rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-text-primary hover:bg-background focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:opacity-60"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    data-drawer-confirm-unblock
+                                    @click="confirmUnblock()"
+                                    :disabled="savingBlock"
+                                    class="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-white hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:opacity-60"
+                                >
+                                    <span x-show="!savingBlock">Confirm Unblock</span>
+                                    <span x-show="savingBlock">Unblocking...</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        {{-- Inline Block / Edit Block Form --}}
+                        <form x-show="editingBlock" @submit.prevent="saveBlock()" class="mt-3 space-y-2.5 border-t border-red-200/70 pt-3">
+                            <div>
+                                <label for="drawer-blocked-reason" class="block text-xs font-medium text-text-primary">
+                                    Blocking Reason <span class="text-danger">*</span>
+                                </label>
+                                <textarea
+                                    id="drawer-blocked-reason"
+                                    x-model="blockReason"
+                                    :disabled="savingBlock"
+                                    rows="2"
+                                    maxlength="1000"
+                                    placeholder="Describe what is blocking this work item."
+                                    class="mt-1 block w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-text-primary placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:opacity-60"
+                                ></textarea>
+                            </div>
+
+                            <div>
+                                <label for="drawer-blocked-owner" class="block text-xs font-medium text-text-primary">
+                                    Responsible Owner <span class="text-danger">*</span>
+                                </label>
+                                <select
+                                    id="drawer-blocked-owner"
+                                    x-model="blockOwnerId"
+                                    :disabled="savingBlock"
+                                    class="mt-1 block w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-text-primary focus:border-primary focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:opacity-60"
+                                >
+                                    <option value="">Select responsible owner</option>
+                                    <template x-for="member in (item.eligible_blocked_owners ?? [])" :key="member.id">
+                                        <option :value="String(member.id)" x-text="member.name + ' (' + member.role_label + ')'"></option>
+                                    </template>
+                                </select>
+                            </div>
+
+                            <div class="flex items-center justify-end gap-2">
+                                <button
+                                    type="button"
+                                    @click="cancelBlockForm()"
+                                    :disabled="savingBlock"
+                                    class="rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-text-primary hover:bg-background focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:opacity-60"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    data-drawer-save-block
+                                    :disabled="savingBlock"
+                                    class="rounded-md bg-danger px-3 py-1 text-xs font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-300 disabled:opacity-60"
+                                >
+                                    <span x-show="!savingBlock" x-text="item.is_blocked ? 'Save Changes' : 'Save Block'"></span>
+                                    <span x-show="savingBlock">Saving...</span>
+                                </button>
+                            </div>
+                        </form>
+
+                        <p x-show="blockError" class="mt-2 text-xs font-medium text-danger" role="alert" x-text="blockError"></p>
+                        <p x-show="blockSuccess" class="mt-2 text-xs font-medium text-green-700" role="status" x-text="blockSuccess"></p>
                     </section>
                 </template>
 
@@ -626,6 +1007,19 @@
                                     </svg>
                                     <span x-text="item?.card_age?.long_label"></span>
                                 </span>
+                            </dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 py-2.5" x-show="item && item.is_blocked && item.blocked_age">
+                            <dt class="text-text-secondary">Blocked Duration</dt>
+                            <dd>
+                                <span
+                                    data-drawer-blocked-duration
+                                    class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ring-1 ring-inset"
+                                    :class="blockedBadgeClass(item?.blocked_age?.state)"
+                                    :title="item?.blocked_age?.tooltip"
+                                    :aria-label="item?.blocked_age?.aria_label"
+                                    x-text="item?.blocked_age?.long_label"
+                                ></span>
                             </dd>
                         </div>
                         <div class="flex items-center justify-between gap-3 py-2.5">

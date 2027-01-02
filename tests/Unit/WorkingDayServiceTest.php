@@ -315,4 +315,110 @@ class WorkingDayServiceTest extends TestCase
             Carbon::setTestNow();
         }
     }
+
+    public function test_blocked_state_treats_three_working_days_as_non_critical_and_more_than_three_as_critical(): void
+    {
+        $service = app(WorkingDayService::class);
+
+        $this->assertSame(3, WorkingDayService::BLOCKED_ATTENTION_DAYS);
+
+        foreach ([0, 1, 2, 3] as $days) {
+            $this->assertSame('blocked', $service->blockedState($days), "Expected {$days} working days to remain non-critical.");
+        }
+
+        foreach ([4, 5, 6, 12] as $days) {
+            $this->assertSame('critical', $service->blockedState($days), "Expected {$days} working days to be critical.");
+        }
+    }
+
+    public function test_blocked_age_excludes_weekends_respects_timezone_and_omits_unblocked_items(): void
+    {
+        $service = app(WorkingDayService::class);
+        $project = Project::factory()->active()->create();
+
+        // Monday 2027-01-11 10:00 Asia/Phnom_Penh
+        Carbon::setTestNow(Carbon::parse('2027-01-11 10:00:00', 'Asia/Phnom_Penh'));
+        try {
+            $unblocked = WorkItem::factory()->forProject($project)->inProgress()->create();
+
+            // Blocked Friday 2027-01-08 23:00 +07 -> Monday 10:00 +07 = 1 working day
+            $oneDay = WorkItem::factory()->forProject($project)->inProgress()->create([
+                'is_blocked' => true,
+                'blocked_reason' => 'Waiting for credentials.',
+                'blocked_at' => Carbon::parse('2027-01-08 23:00:00', 'Asia/Phnom_Penh'),
+            ]);
+
+            // Blocked Wednesday 2027-01-06 09:00 +07 -> Monday 10:00 +07 = 3 working days (Thu, Fri, Mon) -> NOT critical
+            $threeDays = WorkItem::factory()->forProject($project)->inProgress()->create([
+                'is_blocked' => true,
+                'blocked_reason' => 'Awaiting design approval.',
+                'blocked_at' => Carbon::parse('2027-01-06 09:00:00', 'Asia/Phnom_Penh'),
+            ]);
+
+            // Blocked Tuesday 2027-01-05 09:00 +07 -> Monday 10:00 +07 = 4 working days (Wed, Thu, Fri, Mon) -> critical
+            $fourDays = WorkItem::factory()->forProject($project)->inProgress()->create([
+                'is_blocked' => true,
+                'blocked_reason' => 'Vendor outage.',
+                'blocked_at' => Carbon::parse('2027-01-05 09:00:00', 'Asia/Phnom_Penh'),
+            ]);
+
+            // Future blocked_at clamped to 0d
+            $future = WorkItem::factory()->forProject($project)->inProgress()->create([
+                'is_blocked' => true,
+                'blocked_reason' => 'Clock skew check.',
+                'blocked_at' => Carbon::parse('2027-01-12 09:00:00', 'Asia/Phnom_Penh'),
+            ]);
+
+            $this->assertNull($service->blockedAge($unblocked));
+
+            $age1 = $service->blockedAge($oneDay);
+            $this->assertNotNull($age1);
+            $this->assertSame(1, $age1['days']);
+            $this->assertSame('1d', $age1['label']);
+            $this->assertSame('1 working day', $age1['long_label']);
+            $this->assertSame('blocked', $age1['state']);
+            $this->assertFalse($age1['exceeds_attention_threshold']);
+            $this->assertSame('2027-01-08 23:00', $age1['since']);
+            $this->assertStringNotContainsString("\u{2014}", $age1['tooltip']);
+            $this->assertStringNotContainsString("\u{2013}", $age1['tooltip']);
+
+            // Passing a UTC reference timestamp converts cleanly to Asia/Phnom_Penh (03:00 UTC = 10:00 +07).
+            $utcRefAge = $service->blockedAge($oneDay, CarbonImmutable::parse('2027-01-11 03:00:00', 'UTC'));
+            $this->assertNotNull($utcRefAge);
+            $this->assertSame('2027-01-08 23:00', $utcRefAge['since']);
+            $this->assertSame(1, $utcRefAge['days']);
+
+            // Weekend rollover: Fri 23:00 +07 to Sun 23:55 +07 (16:55 UTC) = 0d; Mon 00:05 +07 (17:05 UTC) = 1d.
+            $sundayAge = $service->blockedAge($oneDay, CarbonImmutable::parse('2027-01-10 16:55:00', 'UTC'));
+            $mondayAge = $service->blockedAge($oneDay, CarbonImmutable::parse('2027-01-10 17:05:00', 'UTC'));
+            $this->assertSame(0, $sundayAge['days']);
+            $this->assertSame(1, $mondayAge['days']);
+
+            $age3 = $service->blockedAge($threeDays);
+            $this->assertNotNull($age3);
+            $this->assertSame(3, $age3['days']);
+            $this->assertSame('blocked', $age3['state']);
+            $this->assertFalse($age3['exceeds_attention_threshold']);
+            $this->assertStringNotContainsString('Over 3 working days', $age3['tooltip']);
+
+            $age4 = $service->blockedAge($fourDays);
+            $this->assertNotNull($age4);
+            $this->assertSame(4, $age4['days']);
+            $this->assertSame('critical', $age4['state']);
+            $this->assertTrue($age4['exceeds_attention_threshold']);
+            $this->assertStringContainsString('Over 3 working days', $age4['tooltip']);
+            $this->assertStringContainsString('over 3 working days', $age4['aria_label']);
+
+            $ageFuture = $service->blockedAge($future);
+            $this->assertNotNull($ageFuture);
+            $this->assertSame(0, $ageFuture['days']);
+            $this->assertSame('blocked', $ageFuture['state']);
+
+            $map = $service->blockedAgeMapForItems(collect([$unblocked, $oneDay, $threeDays, $fourDays]));
+            $this->assertSame([$oneDay->id, $threeDays->id, $fourDays->id], array_keys($map));
+            $this->assertArrayNotHasKey($unblocked->id, $map);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 }

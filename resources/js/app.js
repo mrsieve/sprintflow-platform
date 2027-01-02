@@ -2,6 +2,7 @@ import './bootstrap';
 import Alpine from 'alpinejs';
 import { initBacklogOrdering } from './backlog-ordering';
 import { initBoardTransitions } from './board-transitions';
+import { initWorkItemBlocking } from './work-item-blocking';
 import {
     AlertCircle,
     AlertTriangle,
@@ -133,6 +134,7 @@ document.addEventListener('DOMContentLoaded', () => {
     createIcons({ icons });
     initBacklogOrdering();
     initBoardTransitions();
+    initWorkItemBlocking();
 });
 
 window.Alpine = Alpine;

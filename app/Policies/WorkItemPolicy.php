@@ -101,6 +101,28 @@ class WorkItemPolicy
     }
 
     /**
+     * Determine whether the user can mark a work item as blocked or edit its blocking details.
+     *
+     * Reuses update permissions: active project access plus Admin, managing PM,
+     * assigned project PO, current assignee, or original reporter.
+     */
+    public function block(User $user, WorkItem $workItem): bool
+    {
+        return $this->update($user, $workItem);
+    }
+
+    /**
+     * Determine whether the user can unblock a work item.
+     *
+     * Reuses update permissions: active project access plus Admin, managing PM,
+     * assigned project PO, current assignee, or original reporter.
+     */
+    public function unblock(User $user, WorkItem $workItem): bool
+    {
+        return $this->update($user, $workItem);
+    }
+
+    /**
      * Determine whether the user can reorder backlog items in the given project.
      */
     public function reorder(User $user, Project $project): bool

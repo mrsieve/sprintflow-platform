@@ -15,11 +15,11 @@
 | Task | Description | Progress |
 |------|-------------|----------|
 | Task 1 | Foundation and Project Management | 10/10 |
-| Task 2 | Backlog and Kanban Board | 7/10 |
+| Task 2 | Backlog and Kanban Board | 8/10 |
 | Task 3 | Sprint and Bug Management | 0/10 |
 | Task 4 | Extensions and Final Delivery | 0/10 |
 
-Overall Progress: 17/40
+Overall Progress: 18/40
 
 ## 3. Ticket Status
 
@@ -356,7 +356,10 @@ Acceptance Criteria:
 - Exceeded limits display warnings.
 - Card movement remains possible.
 
-## [R] SF-208: Working-Day Card Age
+## [x] SF-208: Working-Day Card Age
+
+- Merged via PR #18 (commit `7d13db1`).
+- Teammate review status is preserved as originally recorded (no separate reviewer name or approval logged).
 
 - Create WorkingDayService.
 - Calculate current status age.
@@ -369,7 +372,7 @@ Acceptance Criteria:
 - Weekends are excluded.
 - Status changes reset current status age.
 
-## [ ] SF-209: Blocked Work Items
+## [R] SF-209: Blocked Work Items
 
 - Implement block and unblock actions.
 - Require blocked reason.

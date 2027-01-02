@@ -22,6 +22,23 @@
                 <x-work-item.type-badge :type="$workItem->type" />
                 <x-work-item.priority-badge :priority="$workItem->priority" />
                 <x-work-item.status-badge :status="$workItem->status" />
+                @if ($workItem->is_blocked && $blockedAge !== null)
+                    @php
+                        $headerBlockedClass = $blockedAge['state'] === 'critical'
+                            ? 'bg-red-100 text-red-900 ring-red-300'
+                            : 'bg-red-50 text-red-700 ring-red-200/80';
+                    @endphp
+                    <span
+                        data-detail-header-blocked-badge
+                        data-blocked-state="{{ $blockedAge['state'] }}"
+                        title="{{ $blockedAge['tooltip'] }}"
+                        aria-label="{{ $blockedAge['aria_label'] }}"
+                        class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ring-1 ring-inset {{ $headerBlockedClass }}"
+                    >
+                        <i data-lucide="alert-triangle" class="h-3.5 w-3.5 shrink-0" aria-hidden="true"></i>
+                        <span>Blocked {{ $blockedAge['label'] }}</span>
+                    </span>
+                @endif
             </div>
             <h1 class="mt-2.5 text-[24px] font-bold leading-tight tracking-tight text-text-primary sm:text-[28px]">
                 {{ $workItem->title }}
@@ -33,6 +50,39 @@
                 <i data-lucide="arrow-left" class="h-4 w-4" aria-hidden="true"></i>
                 <span>Back to Work Items</span>
             </x-button>
+
+            @if ($workItem->is_blocked && $canBlock)
+                <x-button
+                    variant="secondary"
+                    size="sm"
+                    x-data
+                    @click="$dispatch('open-modal', 'block-work-item')"
+                >
+                    <i data-lucide="pencil" class="h-4 w-4" aria-hidden="true"></i>
+                    <span>Edit Block</span>
+                </x-button>
+
+                @if ($canUnblock)
+                    <x-button
+                        size="sm"
+                        x-data
+                        @click="$dispatch('open-modal', 'unblock-work-item')"
+                    >
+                        <i data-lucide="check-circle-2" class="h-4 w-4" aria-hidden="true"></i>
+                        <span>Unblock</span>
+                    </x-button>
+                @endif
+            @elseif (! $workItem->is_blocked && $canBlock && ! $workItem->isDone())
+                <x-button
+                    variant="secondary"
+                    size="sm"
+                    x-data
+                    @click="$dispatch('open-modal', 'block-work-item')"
+                >
+                    <i data-lucide="alert-triangle" class="h-4 w-4 text-danger" aria-hidden="true"></i>
+                    <span>Block Item</span>
+                </x-button>
+            @endif
 
             @can('update', $workItem)
                 <x-button size="sm" :href="route('projects.work-items.edit', [$project, $workItem])">
@@ -78,6 +128,61 @@
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {{-- Main Content Column --}}
         <div class="space-y-6 lg:col-span-2">
+            @if ($workItem->is_blocked)
+                @php
+                    $isCriticalBlock = $blockedAge['exceeds_attention_threshold'] ?? false;
+                    $blockCardClass = $isCriticalBlock
+                        ? 'border-red-300 bg-red-50/90 text-red-950'
+                        : 'border-red-200 bg-red-50/70 text-red-950';
+                @endphp
+                <div
+                    data-detail-blocked-alert
+                    role="alert"
+                    class="rounded-xl border p-5 shadow-xs {{ $blockCardClass }}"
+                >
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="flex items-start gap-3">
+                            <span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-100 text-danger" aria-hidden="true">
+                                <i data-lucide="alert-triangle" class="h-5 w-5"></i>
+                            </span>
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h2 class="text-sm font-semibold text-red-950">This work item is blocked</h2>
+                                    @if ($isCriticalBlock)
+                                        <span class="inline-flex items-center rounded-full bg-red-200 px-2 py-0.5 text-[11px] font-semibold text-red-950">
+                                            Over 3 working days
+                                        </span>
+                                    @endif
+                                </div>
+                                <p class="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-red-900">{{ $workItem->blocked_reason }}</p>
+                                <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-red-800">
+                                    <span>
+                                        Responsible owner:
+                                        <span class="font-semibold text-red-950">
+                                            {{ $workItem->blockedOwner ? $workItem->blockedOwner->name.' ('.$workItem->blockedOwner->role->label().')' : 'Unassigned' }}
+                                        </span>
+                                    </span>
+                                    @if ($blockedAge !== null)
+                                        <span>
+                                            Blocked duration:
+                                            <span class="font-semibold tabular-nums text-red-950" title="{{ $blockedAge['tooltip'] }}">
+                                                {{ $blockedAge['long_label'] }}
+                                            </span>
+                                        </span>
+                                    @endif
+                                    <span>
+                                        Blocked at:
+                                        <span class="font-medium tabular-nums text-red-950">
+                                            {{ $workItem->blocked_at?->format('Y-m-d H:i') ?? 'N/A' }}
+                                        </span>
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            @endif
+
             <x-card title="Description" subtitle="Detailed context and scope">
                 @if ($workItem->description)
                     <p class="whitespace-pre-line text-sm leading-relaxed text-text-primary">{{ $workItem->description }}</p>
@@ -344,6 +449,42 @@
                         </dd>
                     </div>
                     <div class="flex items-center justify-between gap-2">
+                        <dt class="text-text-secondary">Blocked</dt>
+                        <dd class="font-medium {{ $workItem->is_blocked ? 'text-danger' : 'text-text-primary' }}">
+                            {{ $workItem->is_blocked ? 'Yes' : 'No' }}
+                        </dd>
+                    </div>
+                    @if ($workItem->is_blocked)
+                        <div class="flex items-center justify-between gap-2">
+                            <dt class="text-text-secondary">Blocked Owner</dt>
+                            <dd class="truncate font-medium text-text-primary">
+                                {{ $workItem->blockedOwner?->name ?? 'Unassigned' }}
+                            </dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <dt class="text-text-secondary">Blocked At</dt>
+                            <dd class="font-medium tabular-nums text-text-primary">
+                                {{ $workItem->blocked_at?->format('Y-m-d H:i') ?? 'N/A' }}
+                            </dd>
+                        </div>
+                        @if ($blockedAge !== null)
+                            <div class="flex items-center justify-between gap-2">
+                                <dt class="text-text-secondary">Blocked Duration</dt>
+                                <dd>
+                                    <span
+                                        data-detail-blocked-duration
+                                        data-blocked-state="{{ $blockedAge['state'] }}"
+                                        title="{{ $blockedAge['tooltip'] }}"
+                                        aria-label="{{ $blockedAge['aria_label'] }}"
+                                        class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ring-1 ring-inset {{ $blockedAge['state'] === 'critical' ? 'bg-red-100 text-red-900 ring-red-300' : 'bg-red-50 text-red-700 ring-red-200/80' }}"
+                                    >
+                                        {{ $blockedAge['long_label'] }}
+                                    </span>
+                                </dd>
+                            </div>
+                        @endif
+                    @endif
+                    <div class="flex items-center justify-between gap-2">
                         <dt class="text-text-secondary">Started At</dt>
                         <dd class="font-medium tabular-nums text-text-primary">
                             {{ $workItem->started_at?->format('Y-m-d H:i') ?? 'Not started' }}
@@ -380,6 +521,18 @@
         </div>
     </div>
 @endsection
+
+@if ($canBlock)
+    @push('modals')
+        @include('work-items.partials.block-modal')
+    @endpush
+@endif
+
+@if ($workItem->is_blocked && $canUnblock)
+    @push('modals')
+        @include('work-items.partials.unblock-modal')
+    @endpush
+@endif
 
 @if ($canAssign)
     @push('modals')

@@ -428,6 +428,7 @@
                         data-epic-id="{{ $epic->id }}"
                         data-work-item-id="{{ $epic->id }}"
                         data-backlog-position="{{ $epic->backlog_position ?? '' }}"
+                        data-blocked="{{ $epic->is_blocked ? 'true' : 'false' }}"
                         class="overflow-hidden rounded-xl border border-border bg-surface shadow-xs"
                     >
                         <div class="flex flex-col gap-3 border-b border-indigo-100/80 bg-indigo-50/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
@@ -483,6 +484,46 @@
                                 <x-work-item.type-badge :type="$epic->type" />
                                 <x-work-item.priority-badge :priority="$epic->priority" />
                                 <x-work-item.status-badge :status="$epic->status" />
+                                @php
+                                    $epicBlockedAge = $blockedAges[$epic->id] ?? null;
+                                    $epicBlockedState = $epicBlockedAge['state'] ?? 'blocked';
+                                    $epicBlockedLabel = $epicBlockedAge['label'] ?? '0d';
+                                    $epicBlockedLongLabel = $epicBlockedAge['long_label'] ?? '0 working days';
+                                    $epicBlockedOwnerName = $epic->blockedOwner?->name ?? 'Unassigned';
+                                    $epicBlockedReason = trim((string) ($epic->blocked_reason ?? ''));
+                                    $epicBlockedTooltipParts = [$epicBlockedAge['tooltip'] ?? 'Blocked work item'];
+                                    if ($epic->blockedOwner) {
+                                        $epicBlockedTooltipParts[] = 'Owner: '.$epicBlockedOwnerName;
+                                    }
+                                    if ($epicBlockedReason !== '') {
+                                        $epicBlockedTooltipParts[] = 'Reason: '.$epicBlockedReason;
+                                    }
+                                    $epicBlockedTooltip = implode('. ', $epicBlockedTooltipParts);
+                                    $epicBlockedAria = 'Blocked for '.$epicBlockedLongLabel
+                                        .($epicBlockedState === 'critical' ? ', over 3 working days' : '')
+                                        .($epic->blockedOwner ? ', owner '.$epicBlockedOwnerName : '');
+                                    $epicBlockedBadgeClass = $epicBlockedState === 'critical'
+                                        ? 'bg-red-100 text-red-900 ring-red-300'
+                                        : 'bg-red-50 text-red-700 ring-red-200/80';
+                                @endphp
+                                <span data-blocked-badge-slot="{{ $epic->id }}" class="inline-flex items-center">
+                                    @if ($epic->is_blocked)
+                                        <span
+                                            data-blocked-badge
+                                            data-blocked-state="{{ $epicBlockedState }}"
+                                            title="{{ $epicBlockedTooltip }}"
+                                            aria-label="{{ $epicBlockedAria }}"
+                                            class="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ring-1 ring-inset {{ $epicBlockedBadgeClass }}"
+                                        >
+                                            <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+                                                <path d="M12 9v4" />
+                                                <path d="M12 17h.01" />
+                                            </svg>
+                                            <span data-blocked-label>Blocked {{ $epicBlockedLabel }}</span>
+                                        </span>
+                                    @endif
+                                </span>
 
                                 <span class="rounded-md border border-indigo-200/70 bg-surface px-2 py-0.5 text-[11px] font-medium tabular-nums text-text-secondary">
                                     @if ($hasActiveFilters && $group['matchingChildrenCount'] !== $group['totalChildrenCount'])
@@ -534,6 +575,7 @@
                                         'item' => $childItem,
                                         'showProject' => $showProjectChip,
                                         'canDrag' => $canReorderEpicChildren,
+                                        'blockedAge' => $blockedAges[$childItem->id] ?? null,
                                     ])
                                 @endforeach
                             @endif
@@ -571,6 +613,7 @@
                                     'item' => $standaloneItem,
                                     'showProject' => $showProjectChip,
                                     'canDrag' => $canReorderStandalone,
+                                    'blockedAge' => $blockedAges[$standaloneItem->id] ?? null,
                                 ])
                             @endforeach
                         </div>

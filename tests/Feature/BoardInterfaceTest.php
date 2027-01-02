@@ -287,10 +287,19 @@ class BoardInterfaceTest extends TestCase
             ->assertSee($task->item_key)
             ->assertSee($bug->item_key)
             ->assertDontSee('Soft Deleted Hidden Card')
-            ->assertDontSee('Unblock')
-            ->assertDontSee('Mark as blocked')
             // No WIP limit warnings/enforcement UI in SF-205
             ->assertDontSee('WIP limit exceeded');
+
+        // Kanban board cards stay compact and free of inline Block/Unblock action buttons
+        // while the shared detail drawer hosts interactive controls (SF-209).
+        $html = $response->getContent();
+        $this->assertSame(
+            1,
+            preg_match('/<article[^>]*data-work-item-id="'.$story->id.'".*?<\/article>/s', $html, $cardMatch)
+        );
+        $this->assertStringNotContainsString('Unblock', $cardMatch[0]);
+        $this->assertStringNotContainsString('Block Item', $cardMatch[0]);
+        $this->assertStringNotContainsString('Edit Block', $cardMatch[0]);
 
         $columns = collect($response->viewData('columns'))->keyBy(
             static fn (array $column): string => $column['status']->value
