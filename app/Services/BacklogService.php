@@ -121,6 +121,16 @@ class BacklogService
      *     }>,
      *     standaloneItems: Collection<int, WorkItem>,
      *     summary: array{total: int, epics: int, stories: int, tasks: int, bugs: int, unassigned: int, total_points: int},
+     *     blockedAges: array<int, array{
+     *         days: int,
+     *         label: string,
+     *         long_label: string,
+     *         state: 'blocked'|'critical',
+     *         exceeds_attention_threshold: bool,
+     *         since: string,
+     *         tooltip: string,
+     *         aria_label: string
+     *     }>,
      *     matchingCount: int,
      *     totalBacklogCount: int
      * }
@@ -144,6 +154,7 @@ class BacklogService
                 'epicGroups' => [],
                 'standaloneItems' => collect(),
                 'summary' => $emptySummary,
+                'blockedAges' => [],
                 'matchingCount' => 0,
                 'totalBacklogCount' => 0,
             ];
@@ -159,6 +170,7 @@ class BacklogService
                 'parent:id,project_id,item_key,title,type,status',
                 'assignee:id,name,email,role,avatar,is_active',
                 'reporter:id,name,email,role,avatar',
+                'blockedOwner:id,name,email,role,avatar,is_active',
             ])
             ->withCount([
                 'children as backlog_children_count' => static fn (Builder $childQuery): Builder => $childQuery->whereNull('sprint_id'),
@@ -173,10 +185,16 @@ class BacklogService
 
         $grouped = $this->groupItemsByEpic($matchingItems, $projectIds, $currentProject === null);
 
+        $blockedAgeItems = $matchingItems->concat(
+            collect($grouped['epicGroups'])->map(static fn (array $group): WorkItem => $group['epic'])
+        )->unique('id')->values();
+        $blockedAges = $this->workingDayService->blockedAgeMapForItems($blockedAgeItems);
+
         return [
             'epicGroups' => $grouped['epicGroups'],
             'standaloneItems' => $grouped['standaloneItems'],
             'summary' => $summary,
+            'blockedAges' => $blockedAges,
             'matchingCount' => $matchingItems->count(),
             'totalBacklogCount' => $summary['total'],
         ];
@@ -247,6 +265,7 @@ class BacklogService
             'parent:id,project_id,item_key,title,type,status',
             'assignee:id,name,email,role,avatar,is_active',
             'reporter:id,name,email,role,avatar',
+            'blockedOwner:id,name,email,role,avatar,is_active',
             'statusHistories' => static fn ($query) => $query
                 ->with(['changedBy:id,name,email,role,avatar'])
                 ->latestFirst()
@@ -258,6 +277,8 @@ class BacklogService
 
         $canUpdate = Gate::forUser($actor)->allows('update', $workItem);
         $canTransition = Gate::forUser($actor)->allows('transition', $workItem);
+        $canBlock = Gate::forUser($actor)->allows('block', $workItem);
+        $canUnblock = Gate::forUser($actor)->allows('unblock', $workItem);
         $canAssign = Gate::forUser($actor)->allows('assign', $workItem);
         $canDelete = Gate::forUser($actor)->allows('delete', $workItem);
 
@@ -301,6 +322,17 @@ class BacklogService
                 ->all()
             : [];
 
+        $eligibleBlockedOwners = $canBlock
+            ? $this->workItemService->eligibleAssigneesForProject($project)
+                ->map(static fn (User $member): array => [
+                    'id' => $member->id,
+                    'name' => $member->name,
+                    'role_label' => $member->role->label(),
+                ])
+                ->values()
+                ->all()
+            : [];
+
         return [
             'id' => $workItem->id,
             'item_key' => $workItem->item_key,
@@ -333,6 +365,17 @@ class BacklogService
             'is_reopened' => $workItem->isReopened(),
             'status_changed_at' => $workItem->status_changed_at?->format('Y-m-d H:i'),
             'card_age' => $this->workingDayService->cardAge($workItem),
+            'is_blocked' => $workItem->isBlocked(),
+            'blocked_reason' => $workItem->blocked_reason,
+            'blocked_at' => $workItem->blocked_at?->format('Y-m-d H:i'),
+            'blocked_owner' => $workItem->blockedOwner !== null ? [
+                'id' => $workItem->blockedOwner->id,
+                'name' => $workItem->blockedOwner->name,
+                'email' => $workItem->blockedOwner->email,
+                'role_label' => $workItem->blockedOwner->role->label(),
+                'initials' => $workItem->blockedOwner->initials(),
+            ] : null,
+            'blocked_age' => $this->workingDayService->blockedAge($workItem),
             'created_at' => $workItem->created_at?->format('Y-m-d H:i'),
             'updated_at' => $workItem->updated_at?->format('Y-m-d H:i'),
             'status_options' => array_map(
@@ -387,9 +430,13 @@ class BacklogService
             ] : null,
             'children' => $children,
             'available_epics' => $availableEpics,
+            'eligible_blocked_owners' => $eligibleBlockedOwners,
             'permissions' => [
                 'can_update' => $canUpdate,
                 'can_transition' => $canTransition,
+                'can_block' => $canBlock,
+                'can_unblock' => $canUnblock,
+                'can_start_block' => $canBlock && ! $workItem->isDone(),
                 'can_assign' => $canAssign,
                 'can_delete' => $canDelete,
             ],
@@ -399,6 +446,8 @@ class BacklogService
                 'delete' => route('projects.work-items.destroy', [$project, $workItem]),
                 'parent_update' => route('projects.work-items.parent.update', [$project, $workItem]),
                 'transition' => route('projects.work-items.transition', [$project, $workItem]),
+                'block' => route('projects.work-items.block', [$project, $workItem]),
+                'unblock' => route('projects.work-items.unblock', [$project, $workItem]),
             ],
         ];
     }
@@ -722,6 +771,7 @@ class BacklogService
                     'project:id,key,name,profile,status,manager_id,product_owner_id',
                     'assignee:id,name,email,role,avatar,is_active',
                     'reporter:id,name,email,role,avatar',
+                    'blockedOwner:id,name,email,role,avatar,is_active',
                 ])
                 ->withCount([
                     'children as backlog_children_count' => static fn (Builder $childQuery): Builder => $childQuery->whereNull('sprint_id'),

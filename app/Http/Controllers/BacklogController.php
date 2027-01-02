@@ -66,6 +66,7 @@ class BacklogController extends Controller
             'epicGroups' => $backlog['epicGroups'],
             'standaloneItems' => $backlog['standaloneItems'],
             'summary' => $backlog['summary'],
+            'blockedAges' => $backlog['blockedAges'],
             'matchingCount' => $backlog['matchingCount'],
             'totalBacklogCount' => $backlog['totalBacklogCount'],
             'canCreateCurrentProject' => $canCreateCurrentProject,

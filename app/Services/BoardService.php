@@ -203,6 +203,16 @@ class BoardService
      *         tooltip: string,
      *         aria_label: string
      *     }>,
+     *     blockedAges: array<int, array{
+     *         days: int,
+     *         label: string,
+     *         long_label: string,
+     *         state: 'blocked'|'critical',
+     *         exceeds_attention_threshold: bool,
+     *         since: string,
+     *         tooltip: string,
+     *         aria_label: string
+     *     }>,
      *     matchingCount: int,
      *     totalBoardCount: int
      * }
@@ -243,6 +253,7 @@ class BoardService
                 'exceededColumns' => [],
                 'summary' => $emptySummary,
                 'cardAges' => [],
+                'blockedAges' => [],
                 'matchingCount' => 0,
                 'totalBoardCount' => 0,
             ];
@@ -257,6 +268,7 @@ class BoardService
                 'parent:id,project_id,item_key,title,type,status',
                 'assignee:id,name,email,role,avatar,is_active',
                 'reporter:id,name,email,role,avatar',
+                'blockedOwner:id,name,email,role,avatar,is_active',
             ])
             ->withCount('children');
 
@@ -267,6 +279,7 @@ class BoardService
             ->get();
 
         $cardAges = $this->workingDayService->cardAgeMapForItems($matchingItems);
+        $blockedAges = $this->workingDayService->blockedAgeMapForItems($matchingItems);
 
         $groupedByStatus = $matchingItems->groupBy(
             static fn (WorkItem $item): string => $item->status->value
@@ -314,6 +327,7 @@ class BoardService
             'exceededColumns' => $exceededColumns,
             'summary' => $summary,
             'cardAges' => $cardAges,
+            'blockedAges' => $blockedAges,
             'matchingCount' => $matchingItems->count(),
             'totalBoardCount' => $summary['total'],
         ];

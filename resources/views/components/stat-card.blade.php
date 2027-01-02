@@ -35,8 +35,12 @@
         @endif
     </div>
 
-    @if ($description)
-        <p class="mt-3 text-xs text-text-secondary">
+    @if ($description instanceof \Illuminate\View\ComponentSlot)
+        <div data-stat-description class="mt-3 text-xs text-text-secondary">
+            {{ $description }}
+        </div>
+    @elseif ($description)
+        <p data-stat-description class="mt-3 text-xs text-text-secondary">
             {{ $description }}
         </p>
     @endif

@@ -45,7 +45,7 @@ Record actual development sessions below this section.
 
 ### 2026-12-31: Ticket SF-101
 
-- Contributor: mrsieve
+- Contributor: Mr. Siev E
 - Ticket: SF-101
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -87,7 +87,7 @@ Record actual development sessions below this section.
 
 ### 2026-12-31: Ticket SF-102
 
-- Contributor: mrsieve
+- Contributor: Mr. Siev E
 - Ticket: SF-102
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -116,7 +116,7 @@ Record actual development sessions below this section.
 
 ### 2026-12-31: Ticket SF-103
 
-- Contributor: mrsieve
+- Contributor: Mr. Siev E
 - Ticket: SF-103
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -147,7 +147,7 @@ Record actual development sessions below this section.
 
 ### 2026-12-31: Ticket SF-104
 
-- Contributor: mrsieve
+- Contributor: Mr. Siev E
 - Ticket: SF-104
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -177,7 +177,7 @@ Record actual development sessions below this section.
 
 ### 2026-12-31: Ticket SF-105
 
-- Contributor: mrsieve
+- Contributor: Mr. Siev E
 - Ticket: SF-105
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -210,7 +210,7 @@ Record actual development sessions below this section.
 
 ### 2026-12-31: Ticket SF-106
 
-- Contributor: sall-coder
+- Contributor: Sall
 - Ticket: SF-106
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -248,7 +248,7 @@ Record actual development sessions below this section.
 
 ### 2026-12-31: Ticket SF-107
 
-- Contributor: sall-coder
+- Contributor: Sall
 - Ticket: SF-107
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -280,7 +280,7 @@ Record actual development sessions below this section.
 
 ### 2026-12-31: Ticket SF-108
 
-- Contributor: sall-coder
+- Contributor: Sall
 - Ticket: SF-108
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -315,7 +315,7 @@ Record actual development sessions below this section.
 
 ### 2027-01-01: Ticket SF-109
 
-- Contributor: mrsieve
+- Contributor: Mr. Siev E
 - Ticket: SF-109
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -346,7 +346,7 @@ Record actual development sessions below this section.
 
 ### 2027-01-01: Ticket SF-110
 
-- Contributor: mrsieve
+- Contributor: Mr. Siev E
 - Ticket: SF-110
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -374,7 +374,7 @@ Record actual development sessions below this section.
 
 ### 2027-01-01: Ticket SF-201
 
-- Contributor: mrsieve
+- Contributor: Mr. Siev E
 - Ticket: SF-201
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -406,7 +406,7 @@ Record actual development sessions below this section.
 
 ### 2027-01-01: Ticket SF-202
 
-- Contributor: mrsieve
+- Contributor: Mr. Siev E
 - Ticket: SF-202
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -438,7 +438,7 @@ Record actual development sessions below this section.
 
 ### 2027-01-01: Ticket SF-203
 
-- Contributor: bolphanny
+- Contributor: Bol Phanny
 - Ticket: SF-203
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -472,7 +472,7 @@ Record actual development sessions below this section.
 
 ### 2027-01-01: Ticket SF-204
 
-- Contributor: bolphanny
+- Contributor: Bol Phanny
 - Ticket: SF-204
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -505,7 +505,7 @@ Record actual development sessions below this section.
 
 ### 2027-01-01: Ticket SF-205
 
-- Contributor: bolphanny
+- Contributor: Bol Phanny
 - Ticket: SF-205
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -535,7 +535,7 @@ Record actual development sessions below this section.
 
 ### 2027-01-01: Ticket SF-206
 
-- Contributor: bunnvisal2025nu-design
+- Contributor: Bunn Visal
 - Ticket: SF-206
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -570,7 +570,7 @@ Record actual development sessions below this section.
 
 ### 2027-01-01: Ticket SF-207
 
-- Contributor: bunnvisal2025nu-design
+- Contributor: Bunn Visal
 - Ticket: SF-207
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -604,7 +604,7 @@ Record actual development sessions below this section.
 
 ### 2027-01-01: Ticket SF-207 Bug Fix (WIP Limits Modal Counts)
 
-- Contributor: bunnvisal2025nu-design
+- Contributor: Bunn Visal
 - Ticket: SF-207
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -634,7 +634,7 @@ Record actual development sessions below this section.
 
 ### 2027-01-01: Ticket SF-208
 
-- Contributor: bunnvisal2025nu-design
+- Contributor: Bunn Visal
 - Ticket: SF-208
 - AI Tool: Google Antigravity CLI
 - AI Model: Gemini Helium (High)
@@ -661,4 +661,41 @@ Record actual development sessions below this section.
   - `php artisan route:list --except-vendor`: Passed (`32` routes; no new routes added).
   - `git diff --check`: Passed (exit code `0`).
   - Dash scan (`[\u2013\u2014]`): Clean across all 15 created and modified files.
+- Status: Merged via PR #18 ([x], commit `7d13db1`); teammate review record not separately logged
+
+### 2027-01-02: Ticket SF-209
+
+- Contributor: Mr. Siev E
+- Ticket: SF-209
+- AI Tool: Google Antigravity CLI
+- AI Model: Gemini Helium (High)
+- Goal: Implement SF-209 Blocked Work Items on branch `task-2` (following `SF-208` merged via PR #18 at `7d13db1`) with zero new migrations: block/unblock and edit-block workflows, required trimmed reason and active project-member responsible owner validation, preserved `blocked_at` on edits and board transitions, `Asia/Phnom_Penh` Monday to Friday working-day blocked duration with strict `> 3` working-day critical threshold for Attention Feed compatibility, consistent indicators across Kanban cards, Backlog rows/Epic headers, shared detail drawer, and work item detail page, live client-side synchronization without page refresh, and comprehensive unit and feature tests.
+- Prompt: Approved SF-209 plan on branch `task-2` (contributor `mrsieve`) confirming all recommended options (Q1: Option A no new migration using existing `work_items` columns; Q2: Option A `WorkItemPolicy::block()` and `unblock()` reuse `update()`; Q3: Option A active explicit `project_members` only; Q4: Option A reject new blocks on `Done` items with `422` while allowing edit/unblock of pre-existing blocked `Done` items; Q5: Option A update `BoardInterfaceTest.php` lines 290 to 291 to assert card `<article>` remains action-free; Q6: Option A `WorkingDayService::BLOCKED_ATTENTION_DAYS = 3` where strictly `> 3` working days is critical). Run baseline tests first, preserve SF-101 through SF-208, no migrations/dependencies/`.env`/`vendor`/local DB/Git write operations, do not implement SF-401 or SF-210, mark `SF-208` `[x]` (`7d13db1`, PR #18), mark `SF-209` `[R]`, and update `README.md`, `docs/PROJECT-PLAN.md`, and `docs/AI-LOG.md`.
+- AI Actions:
+  - Verified clean `task-2` branch at commit `7d13db1` (`SF-208`) and ran baseline isolated SQLite `:memory:` test suite (`263 passed (3508 assertions)` in `13.63s`).
+  - Added `WorkItem::isBlocked()`, `scopeBlocked()`, and `scopeUnblocked()` leveraging the existing `['is_blocked', 'blocked_at']` composite index while keeping all blocking columns excluded from `$fillable`.
+  - Added `WorkingDayService::BLOCKED_ATTENTION_DAYS` (`3`), `blockedState()`, `blockedAge()`, and `blockedAgeMapForItems()` using `Asia/Phnom_Penh` Monday to Friday rules (strictly `> 3` working days is `critical`; exactly `3` stays non-critical `blocked`).
+  - Added `WorkItemPolicy::block()` and `WorkItemPolicy::unblock()` reusing `WorkItemPolicy::update()`.
+  - Created `app/Http/Requests/WorkItem/BlockWorkItemRequest.php` (named `blockItem` error bag, trimmed required reason max 1000 chars, eligible project-member owner validation, `Done` new-block guard, cross-project `404`) and `app/Http/Requests/WorkItem/UnblockWorkItemRequest.php`.
+  - Added transactional `WorkItemService::block()` (preserves original `blocked_at` when editing an already-blocked item; refuses `Done` new blocks; leaves status/history/aging/positions untouched) and `WorkItemService::unblock()` (clears all four blocking fields cleanly).
+  - Updated `BacklogService` and `BoardService` to eager-load `blockedOwner` and return shared-snapshot `blockedAges`, updated `BacklogService::buildDrawerPayload()` additively with blocking fields/permissions/URLs, updated `BoardController` and `BacklogController` to pass `blockedAges`, updated `WorkItemController::show()` and added `block()` / `unblock()` supporting both JSON and redirect responses, and registered `PATCH /projects/{project}/work-items/{workItem}/block` and `PATCH /projects/{project}/work-items/{workItem}/unblock` in `routes/web.php`.
+  - Updated `resources/views/components/stat-card.blade.php` (`data-stat-description`), `resources/views/components/work-item/board-card.blade.php` (compact `Blocked {days}d` badge with critical state, tooltip, and border accent; no inline buttons), `resources/views/board/index.blade.php` (`blockedAges`, `data-board-scope`, `data-board-blocked-count`), `resources/views/backlog/partials/item-row.blade.php` and `resources/views/backlog/index.blade.php` (blocked badge slots on rows and Epic headers), `resources/views/backlog/partials/detail-drawer.blade.php` (Blocking Status section, inline Block/Edit Block/Unblock controls, live `work-item-blocked-updated` dispatch), and `resources/views/work-items/show.blade.php` (header badge, Block/Edit Block/Unblock actions, Blocked Alert Card, Details sidebar metadata).
+  - Created reusable modals `resources/views/work-items/partials/block-modal.blade.php` and `resources/views/work-items/partials/unblock-modal.blade.php`.
+  - Created `resources/js/work-item-blocking.js` using safe DOM APIs to synchronize Kanban cards, single-project and All Projects board summary counts (exact or delta), Backlog rows/Epic headers, and screen-reader live regions immediately without reload, and registered it in `resources/js/app.js`.
+  - Added unit tests in `tests/Unit/WorkingDayServiceTest.php` and `tests/Unit/WorkItemServiceTest.php`, updated `tests/Feature/BoardInterfaceTest.php` lines 290 to 291 per Q5 Option A to verify cards stay free of inline action buttons, and created `tests/Feature/BlockedWorkItemsTest.php`.
+  - Updated `docs/PROJECT-PLAN.md` (`SF-208` `[x]` PR #18 at `7d13db1`, Task 2 `8/10`, overall `18/40`, `SF-209` `[R]`), `README.md`, and `docs/AI-LOG.md`.
+  - Final refinement: moved the live board blocked-count indicator from the `Done` summary card (which now always displays `Completed`) to the `Total Items` summary card beside total story points (e.g., `23 total pt · 1 blocked`, subtle red warning icon, hidden at zero) using a backwards-compatible `ComponentSlot` description in `stat-card.blade.php` and updated `resources/js/work-item-blocking.js` and `tests/Feature/BlockedWorkItemsTest.php`.
+  - Standardized all 20 existing `- Contributor:` fields in `docs/AI-LOG.md` (SF-101 through SF-209, including SF-207 bug fix session) to approved display names only (`Mr. Siev E`: 10, `Sall`: 3, `Bol Phanny`: 3, `Bunn Visal`: 4) without altering any unrelated historical content or usernames outside Contributor fields.
+- Files Changed: Created `app/Http/Requests/WorkItem/BlockWorkItemRequest.php`, `app/Http/Requests/WorkItem/UnblockWorkItemRequest.php`, `resources/views/work-items/partials/block-modal.blade.php`, `resources/views/work-items/partials/unblock-modal.blade.php`, `resources/js/work-item-blocking.js`, and `tests/Feature/BlockedWorkItemsTest.php`. Modified `app/Models/WorkItem.php`, `app/Policies/WorkItemPolicy.php`, `app/Services/WorkingDayService.php`, `app/Services/WorkItemService.php`, `app/Services/BacklogService.php`, `app/Services/BoardService.php`, `app/Http/Controllers/BoardController.php`, `app/Http/Controllers/BacklogController.php`, `app/Http/Controllers/WorkItemController.php`, `routes/web.php`, `resources/views/components/stat-card.blade.php`, `resources/views/components/work-item/board-card.blade.php`, `resources/views/board/index.blade.php`, `resources/views/backlog/index.blade.php`, `resources/views/backlog/partials/item-row.blade.php`, `resources/views/backlog/partials/detail-drawer.blade.php`, `resources/views/work-items/show.blade.php`, `resources/js/app.js`, `tests/Unit/WorkingDayServiceTest.php`, `tests/Unit/WorkItemServiceTest.php`, `tests/Feature/BoardInterfaceTest.php`, `docs/PROJECT-PLAN.md`, `docs/AI-LOG.md`, and `README.md`.
+- Manual Review: Six primary manual browser testing scenarios completed successfully by Mr. Siev E. Teammate PR review pending before merging into `main`. No database migrations were added or executed.
+- Corrections or Rejected Changes: Removed two unintended duplicate edit matches spotted immediately in `resources/views/backlog/partials/detail-drawer.blade.php` and `resources/views/work-items/show.blade.php` before running builds/tests. Improved `updateBoardBlockedSummary()` in `resources/js/work-item-blocking.js` to use delta updates on the All Accessible Projects board so workspace-wide blocked counts stay accurate across projects. Fixed a test-setup assertion in `tests/Unit/WorkingDayServiceTest.php` where Eloquent's naive `datetime` cast stored a UTC Carbon instance as app-timezone wall time in SQLite; separated local wall-time persistence from UTC reference timestamp and weekend rollover assertions. Moved the board blocked-count indicator from `Done` to `Total Items` to prevent confusion between completed and blocked work.
+- Testing Results:
+  - Baseline (`7d13db1`): `263 passed (3508 assertions)` in `13.63s` (isolated SQLite `:memory:`).
+  - Initial SF-209 full suite: `274 passed (3737 assertions)` in `15.00s` (+11 new tests, +229 assertions).
+  - Final SF-209 full suite after UI refinement (`php artisan test --no-coverage`): `274 passed (3756 assertions)` in `29.76s` (+19 assertions, zero failures, zero regressions).
+  - `php vendor/bin/pint --test`: Passed (`{"tool":"pint","result":"passed"}`).
+  - `npm run build`: Passed (`vite v6.4.6`, 2304 modules transformed, built in `3.16s`).
+  - `php artisan route:list --except-vendor`: Passed (`34` routes; includes `PATCH projects/{project}/work-items/{workItem}/block` and `PATCH projects/{project}/work-items/{workItem}/unblock`).
+  - `git diff --check`: Passed (exit code `0`).
+  - Dash scan (`[\u2013\u2014]`): Clean across all created and modified files.
 - Status: Ready for Review (`[R]`)

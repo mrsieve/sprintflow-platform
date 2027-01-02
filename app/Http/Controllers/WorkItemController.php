@@ -6,8 +6,10 @@ use App\Enums\WorkItemPriority;
 use App\Enums\WorkItemStatus;
 use App\Enums\WorkItemType;
 use App\Http\Requests\WorkItem\AssignWorkItemRequest;
+use App\Http\Requests\WorkItem\BlockWorkItemRequest;
 use App\Http\Requests\WorkItem\StoreWorkItemRequest;
 use App\Http\Requests\WorkItem\TransitionWorkItemRequest;
+use App\Http\Requests\WorkItem\UnblockWorkItemRequest;
 use App\Http\Requests\WorkItem\UpdateWorkItemParentRequest;
 use App\Http\Requests\WorkItem\UpdateWorkItemRequest;
 use App\Models\Project;
@@ -122,6 +124,7 @@ class WorkItemController extends Controller
             'parent:id,project_id,item_key,title,type,status',
             'assignee:id,name,email,role,avatar,is_active',
             'reporter:id,name,email,role,avatar',
+            'blockedOwner:id,name,email,role,avatar,is_active',
             'statusHistories' => static fn ($query) => $query
                 ->with(['changedBy:id,name,email,role,avatar'])
                 ->latestFirst(),
@@ -135,6 +138,8 @@ class WorkItemController extends Controller
             : collect();
 
         $canAssign = Gate::allows('assign', $workItem);
+        $canBlock = Gate::allows('block', $workItem);
+        $canUnblock = Gate::allows('unblock', $workItem);
         $accessibleProjects = $this->projectService->accessibleOptionsForUser($user);
 
         return view('work-items.show', [
@@ -142,9 +147,15 @@ class WorkItemController extends Controller
             'project' => $project,
             'workItem' => $workItem,
             'cardAge' => $this->workingDayService->cardAge($workItem),
+            'blockedAge' => $this->workingDayService->blockedAge($workItem),
             'children' => $children,
             'canAssign' => $canAssign,
+            'canBlock' => $canBlock,
+            'canUnblock' => $canUnblock,
             'eligibleAssignees' => $canAssign
+                ? $this->workItemService->eligibleAssigneesForProject($project)
+                : collect(),
+            'eligibleBlockedOwners' => $canBlock
                 ? $this->workItemService->eligibleAssigneesForProject($project)
                 : collect(),
             'accessibleProjects' => $accessibleProjects,
@@ -342,6 +353,68 @@ class WorkItemController extends Controller
         return redirect()
             ->back()
             ->with($wipWarning !== null ? 'warning' : 'success', $message);
+    }
+
+    public function block(BlockWorkItemRequest $request, Project $project, WorkItem $workItem): JsonResponse|RedirectResponse
+    {
+        abort_if(! $workItem->belongsToProject($project), 404);
+        $workItem->setRelation('project', $project);
+
+        Gate::authorize('block', $workItem);
+
+        $result = $this->workItemService->block(
+            $project,
+            $workItem,
+            (string) $request->validated('blocked_reason'),
+            (int) $request->validated('blocked_owner_id')
+        );
+
+        $updated = $result['work_item'];
+        $message = $result['was_already_blocked']
+            ? "Updated blocking details for {$updated->item_key}."
+            : "Marked {$updated->item_key} as blocked.";
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $message,
+                'is_blocked' => true,
+                'was_already_blocked' => $result['was_already_blocked'],
+                'blocked_count' => $result['blocked_count'],
+                'item' => $this->backlogService->buildDrawerPayload($request->user(), $project, $updated),
+            ]);
+        }
+
+        return redirect()
+            ->route('projects.work-items.show', [$project, $updated])
+            ->with('success', $message);
+    }
+
+    public function unblock(UnblockWorkItemRequest $request, Project $project, WorkItem $workItem): JsonResponse|RedirectResponse
+    {
+        abort_if(! $workItem->belongsToProject($project), 404);
+        $workItem->setRelation('project', $project);
+
+        Gate::authorize('unblock', $workItem);
+
+        $result = $this->workItemService->unblock($project, $workItem);
+        $updated = $result['work_item'];
+        $message = $result['was_blocked']
+            ? "Unblocked {$updated->item_key}."
+            : "No changes made to {$updated->item_key}.";
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $message,
+                'is_blocked' => false,
+                'was_blocked' => $result['was_blocked'],
+                'blocked_count' => $result['blocked_count'],
+                'item' => $this->backlogService->buildDrawerPayload($request->user(), $project, $updated),
+            ]);
+        }
+
+        return redirect()
+            ->route('projects.work-items.show', [$project, $updated])
+            ->with('success', $message);
     }
 
     public function destroy(Project $project, WorkItem $workItem): RedirectResponse

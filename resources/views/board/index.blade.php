@@ -136,12 +136,32 @@
         <div class="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
             <x-stat-card
                 data-board-summary-card="total"
+                data-board-scope="{{ $currentProject ? 'project' : 'all' }}"
+                data-board-blocked-count="{{ $summary['blocked'] }}"
                 label="Total Items"
                 :value="$summary['total']"
-                :description="$hasActiveFilters ? $matchingCount.' matching' : $summary['total_points'].' total pt'"
                 icon="kanban"
                 tone="primary"
-            />
+            >
+                <x-slot:description>
+                    <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                        <span data-board-total-meta>{{ $hasActiveFilters ? $matchingCount.' matching' : $summary['total_points'].' total pt' }}</span>
+                        <span
+                            data-board-blocked-summary
+                            class="{{ $summary['blocked'] > 0 ? 'inline-flex ' : 'hidden ' }}items-center gap-1 font-medium text-danger"
+                            aria-label="{{ $summary['blocked'] }} blocked work {{ $summary['blocked'] === 1 ? 'item' : 'items' }}"
+                        >
+                            <span class="text-slate-300" aria-hidden="true">&middot;</span>
+                            <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+                                <path d="M12 9v4" />
+                                <path d="M12 17h.01" />
+                            </svg>
+                            <span data-board-blocked-text>{{ $summary['blocked'] }} blocked</span>
+                        </span>
+                    </div>
+                </x-slot:description>
+            </x-stat-card>
             <x-stat-card
                 data-board-summary-card="todo"
                 label="To Do"
@@ -170,7 +190,7 @@
                 data-board-summary-card="done"
                 label="Done"
                 :value="$summary['done']"
-                :description="$summary['blocked'] > 0 ? $summary['blocked'].' blocked' : 'Completed'"
+                description="Completed"
                 icon="check-circle-2"
                 tone="success"
             />
@@ -577,6 +597,7 @@
                                                 :show-project="$showProjectChip"
                                                 :can-drag="$cardCanDrag"
                                                 :card-age="$cardAges[$item->id] ?? null"
+                                                :blocked-age="$blockedAges[$item->id] ?? null"
                                             />
                                         </li>
                                     @endforeach

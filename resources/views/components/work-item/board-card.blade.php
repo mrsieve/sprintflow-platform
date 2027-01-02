@@ -3,6 +3,7 @@
     'showProject' => false,
     'canDrag' => false,
     'cardAge' => null,
+    'blockedAge' => null,
 ])
 
 @php
@@ -13,13 +14,37 @@
         'warning' => 'bg-amber-50 text-amber-800 ring-amber-200/80',
         default => 'bg-slate-100 text-text-secondary ring-slate-200/80',
     };
+    $isBlocked = (bool) $item->is_blocked;
+    $blockedState = $blockedAge['state'] ?? 'blocked';
+    $blockedLabel = $blockedAge['label'] ?? '0d';
+    $blockedLongLabel = $blockedAge['long_label'] ?? '0 working days';
+    $blockedOwnerName = $item->blockedOwner?->name ?? 'Unassigned';
+    $blockedReason = trim((string) ($item->blocked_reason ?? ''));
+    $blockedTooltipParts = [$blockedAge['tooltip'] ?? 'Blocked work item'];
+    if ($item->blockedOwner) {
+        $blockedTooltipParts[] = 'Owner: '.$blockedOwnerName;
+    }
+    if ($blockedReason !== '') {
+        $blockedTooltipParts[] = 'Reason: '.$blockedReason;
+    }
+    $blockedTooltip = implode('. ', $blockedTooltipParts);
+    $blockedAria = 'Blocked for '.$blockedLongLabel
+        .($blockedState === 'critical' ? ', over 3 working days' : '')
+        .($item->blockedOwner ? ', owner '.$blockedOwnerName : '');
+    $blockedBadgeClass = $blockedState === 'critical'
+        ? 'bg-red-100 text-red-900 ring-red-300'
+        : 'bg-red-50 text-red-700 ring-red-200/80';
+    $cardBorderClass = $isBlocked
+        ? ($blockedState === 'critical' ? 'border-red-300/90 hover:border-red-400' : 'border-red-200 hover:border-red-300')
+        : 'border-border hover:border-primary/40';
 @endphp
 
 <article
     data-work-item-id="{{ $item->id }}"
     data-status="{{ $item->status->value }}"
     data-board-position="{{ $item->board_position }}"
-    class="group flex flex-col gap-3 rounded-xl border border-border bg-surface p-3.5 shadow-xs transition-all duration-150 hover:border-primary/40 hover:shadow-sm"
+    data-blocked="{{ $isBlocked ? 'true' : 'false' }}"
+    class="group flex flex-col gap-3 rounded-xl border bg-surface p-3.5 shadow-xs transition-all duration-150 hover:shadow-sm {{ $cardBorderClass }}"
 >
     {{-- Header: Drag handle, Project chip, Item key, Reopened/Blocked badges --}}
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -56,11 +81,21 @@
                 </span>
             @endif
 
-            @if ($item->is_blocked)
-                <x-badge variant="danger" size="sm" title="Blocked work item">
-                    <i data-lucide="alert-triangle" class="h-3 w-3 shrink-0" aria-hidden="true"></i>
-                    <span>Blocked</span>
-                </x-badge>
+            @if ($isBlocked)
+                <span
+                    data-blocked-badge
+                    data-blocked-state="{{ $blockedState }}"
+                    title="{{ $blockedTooltip }}"
+                    aria-label="{{ $blockedAria }}"
+                    class="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ring-1 ring-inset {{ $blockedBadgeClass }}"
+                >
+                    <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+                        <path d="M12 9v4" />
+                        <path d="M12 17h.01" />
+                    </svg>
+                    <span data-blocked-label>Blocked {{ $blockedLabel }}</span>
+                </span>
             @endif
         </div>
     </div>

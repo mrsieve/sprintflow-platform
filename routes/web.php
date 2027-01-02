@@ -61,6 +61,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::patch('/{workItem}/assign', [WorkItemController::class, 'assign'])->name('assign');
         Route::patch('/{workItem}/parent', [WorkItemController::class, 'updateParent'])->name('parent.update');
         Route::patch('/{workItem}/transition', [WorkItemController::class, 'transition'])->name('transition');
+        Route::patch('/{workItem}/block', [WorkItemController::class, 'block'])->name('block');
+        Route::patch('/{workItem}/unblock', [WorkItemController::class, 'unblock'])->name('unblock');
         Route::delete('/{workItem}', [WorkItemController::class, 'destroy'])->name('destroy');
     });
 });

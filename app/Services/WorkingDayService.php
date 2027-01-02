@@ -17,6 +17,12 @@ class WorkingDayService
     public const AGING_CRITICAL_DAYS = 6;
 
     /**
+     * Attention Feed warning threshold for blocked work items.
+     * Items blocked strictly MORE than this number of working days (4+) are critical.
+     */
+    public const BLOCKED_ATTENTION_DAYS = 3;
+
+    /**
      * Resolve the configured application timezone.
      */
     public function timezone(): string
@@ -178,6 +184,113 @@ class WorkingDayService
         $ages = [];
         foreach ($items as $item) {
             $ages[$item->id] = $this->cardAge($item, $referenceNow);
+        }
+
+        return $ages;
+    }
+
+    /**
+     * Determine the visual state for a blocked work item's working-day duration.
+     *
+     * Exactly 3 working days remains standard 'blocked'; strictly more than 3
+     * working days (4+) becomes 'critical' for Attention Feed compatibility.
+     *
+     * @return 'blocked'|'critical'
+     */
+    public function blockedState(int $workingDays): string
+    {
+        if ($workingDays > self::BLOCKED_ATTENTION_DAYS) {
+            return 'critical';
+        }
+
+        return 'blocked';
+    }
+
+    /**
+     * Calculate working-day blocked duration metadata for a single work item.
+     * Returns null when the work item is not currently blocked.
+     *
+     * @return array{
+     *     days: int,
+     *     label: string,
+     *     long_label: string,
+     *     state: 'blocked'|'critical',
+     *     exceeds_attention_threshold: bool,
+     *     since: string,
+     *     tooltip: string,
+     *     aria_label: string
+     * }|null
+     */
+    public function blockedAge(WorkItem $workItem, ?CarbonInterface $now = null): ?array
+    {
+        if (! $workItem->is_blocked) {
+            return null;
+        }
+
+        $timezone = $this->timezone();
+        $referenceNow = $now !== null
+            ? CarbonImmutable::instance($now)->setTimezone($timezone)
+            : CarbonImmutable::now($timezone);
+
+        $rawTimestamp = $workItem->blocked_at ?? $workItem->updated_at ?? $referenceNow;
+        $since = CarbonImmutable::instance($rawTimestamp)->setTimezone($timezone);
+
+        $days = $this->countWorkingDays($since, $referenceNow);
+        $state = $this->blockedState($days);
+        $exceedsThreshold = $days > self::BLOCKED_ATTENTION_DAYS;
+        $unit = $days === 1 ? 'working day' : 'working days';
+        $longLabel = "{$days} {$unit}";
+        $sinceFormatted = $since->format('Y-m-d H:i');
+
+        $tooltip = "Blocked for {$longLabel} (since {$sinceFormatted}, weekends excluded)";
+        $ariaLabel = "Blocked duration: {$longLabel}, since {$sinceFormatted}, weekends excluded";
+
+        if ($exceedsThreshold) {
+            $tooltip .= '. Over 3 working days';
+            $ariaLabel .= ', over 3 working days';
+        }
+
+        return [
+            'days' => $days,
+            'label' => "{$days}d",
+            'long_label' => $longLabel,
+            'state' => $state,
+            'exceeds_attention_threshold' => $exceedsThreshold,
+            'since' => $sinceFormatted,
+            'tooltip' => $tooltip,
+            'aria_label' => $ariaLabel,
+        ];
+    }
+
+    /**
+     * Calculate blocked duration metadata for a collection of work items using one shared timestamp snapshot.
+     * Unblocked items are omitted from the returned map.
+     *
+     * @param  Collection<int, WorkItem>  $items
+     * @return array<int, array{
+     *     days: int,
+     *     label: string,
+     *     long_label: string,
+     *     state: 'blocked'|'critical',
+     *     exceeds_attention_threshold: bool,
+     *     since: string,
+     *     tooltip: string,
+     *     aria_label: string
+     * }>
+     */
+    public function blockedAgeMapForItems(Collection $items, ?CarbonInterface $now = null): array
+    {
+        $timezone = $this->timezone();
+        $referenceNow = $now !== null
+            ? CarbonImmutable::instance($now)->setTimezone($timezone)
+            : CarbonImmutable::now($timezone);
+
+        $ages = [];
+        foreach ($items as $item) {
+            $age = $this->blockedAge($item, $referenceNow);
+            if ($age !== null) {
+                $ages[$item->id] = $age;
+            }
         }
 
         return $ages;

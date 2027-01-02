@@ -2,16 +2,38 @@
     'item',
     'showProject' => false,
     'canDrag' => false,
+    'blockedAge' => null,
 ])
 
 @php
     $rowProject = $item->project;
     $detailUrl = route('projects.work-items.detail', [$rowProject, $item]);
+    $isBlocked = (bool) $item->is_blocked;
+    $blockedState = $blockedAge['state'] ?? 'blocked';
+    $blockedLabel = $blockedAge['label'] ?? '0d';
+    $blockedLongLabel = $blockedAge['long_label'] ?? '0 working days';
+    $blockedOwnerName = $item->blockedOwner?->name ?? 'Unassigned';
+    $blockedReason = trim((string) ($item->blocked_reason ?? ''));
+    $blockedTooltipParts = [$blockedAge['tooltip'] ?? 'Blocked work item'];
+    if ($item->blockedOwner) {
+        $blockedTooltipParts[] = 'Owner: '.$blockedOwnerName;
+    }
+    if ($blockedReason !== '') {
+        $blockedTooltipParts[] = 'Reason: '.$blockedReason;
+    }
+    $blockedTooltip = implode('. ', $blockedTooltipParts);
+    $blockedAria = 'Blocked for '.$blockedLongLabel
+        .($blockedState === 'critical' ? ', over 3 working days' : '')
+        .($item->blockedOwner ? ', owner '.$blockedOwnerName : '');
+    $blockedBadgeClass = $blockedState === 'critical'
+        ? 'bg-red-100 text-red-900 ring-red-300'
+        : 'bg-red-50 text-red-700 ring-red-200/80';
 @endphp
 
 <div
     data-work-item-id="{{ $item->id }}"
     data-backlog-position="{{ $item->backlog_position ?? '' }}"
+    data-blocked="{{ $isBlocked ? 'true' : 'false' }}"
     class="group flex flex-col gap-3 px-4 py-3 transition-colors duration-150 hover:bg-background/70 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5"
 >
     {{-- Left: Drag Handle, Key, Project Chip, Title --}}
@@ -54,6 +76,24 @@
             <x-work-item.type-badge :type="$item->type" />
             <x-work-item.priority-badge :priority="$item->priority" />
             <x-work-item.status-badge :status="$item->status" />
+            <span data-blocked-badge-slot="{{ $item->id }}" class="inline-flex items-center">
+                @if ($isBlocked)
+                    <span
+                        data-blocked-badge
+                        data-blocked-state="{{ $blockedState }}"
+                        title="{{ $blockedTooltip }}"
+                        aria-label="{{ $blockedAria }}"
+                        class="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ring-1 ring-inset {{ $blockedBadgeClass }}"
+                    >
+                        <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+                            <path d="M12 9v4" />
+                            <path d="M12 17h.01" />
+                        </svg>
+                        <span data-blocked-label>Blocked {{ $blockedLabel }}</span>
+                    </span>
+                @endif
+            </span>
         </div>
 
         <div class="flex items-center gap-2.5 text-xs text-text-secondary">

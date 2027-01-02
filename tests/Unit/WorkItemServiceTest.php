@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\WorkItem;
 use App\Services\WorkItemService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -154,5 +155,114 @@ class WorkItemServiceTest extends TestCase
         $this->assertSame($epic->item_key, $deletedKey);
         $this->assertSoftDeleted('work_items', ['id' => $epic->id]);
         $this->assertNull($child->fresh()->parent_id);
+    }
+
+    public function test_block_preserves_original_blocked_at_on_edit_and_unblock_clears_fields(): void
+    {
+        $service = app(WorkItemService::class);
+        $project = Project::factory()->active()->create();
+        $ownerA = User::factory()->developer()->create();
+        $ownerB = User::factory()->qa()->create();
+        ProjectMember::factory()->create(['project_id' => $project->id, 'user_id' => $ownerA->id]);
+        ProjectMember::factory()->create(['project_id' => $project->id, 'user_id' => $ownerB->id]);
+
+        $startedAt = Carbon::parse('2027-01-04 09:00:00', 'Asia/Phnom_Penh');
+        $statusChangedAt = Carbon::parse('2027-01-05 09:00:00', 'Asia/Phnom_Penh');
+
+        $item = WorkItem::factory()->forProject($project)->inProgress()->create([
+            'started_at' => $startedAt,
+            'status_changed_at' => $statusChangedAt,
+            'board_position' => 2,
+        ]);
+
+        Carbon::setTestNow(Carbon::parse('2027-01-06 10:00:00', 'Asia/Phnom_Penh'));
+        try {
+            $firstBlock = $service->block($project, $item, '  Waiting for API key.  ', $ownerA->id);
+
+            $this->assertFalse($firstBlock['was_already_blocked']);
+            $this->assertSame(1, $firstBlock['blocked_count']);
+            $blockedItem = $firstBlock['work_item'];
+            $this->assertTrue($blockedItem->isBlocked());
+            $this->assertSame('Waiting for API key.', $blockedItem->blocked_reason);
+            $this->assertSame($ownerA->id, $blockedItem->blocked_owner_id);
+            $this->assertSame('2027-01-06 10:00:00', $blockedItem->blocked_at?->format('Y-m-d H:i:s'));
+
+            // Edit block details two days later: blocked_at must NOT reset.
+            Carbon::setTestNow(Carbon::parse('2027-01-08 15:30:00', 'Asia/Phnom_Penh'));
+            $editedBlock = $service->block($project, $blockedItem, 'Updated vendor dependency.', $ownerB->id);
+
+            $this->assertTrue($editedBlock['was_already_blocked']);
+            $this->assertSame(1, $editedBlock['blocked_count']);
+            $editedItem = $editedBlock['work_item'];
+            $this->assertSame('Updated vendor dependency.', $editedItem->blocked_reason);
+            $this->assertSame($ownerB->id, $editedItem->blocked_owner_id);
+            $this->assertSame('2027-01-06 10:00:00', $editedItem->blocked_at?->format('Y-m-d H:i:s'));
+
+            // Lifecycle fields remain completely untouched.
+            $this->assertSame('2027-01-04 09:00:00', $editedItem->started_at?->format('Y-m-d H:i:s'));
+            $this->assertSame('2027-01-05 09:00:00', $editedItem->status_changed_at?->format('Y-m-d H:i:s'));
+            $this->assertSame(2, $editedItem->board_position);
+            $this->assertDatabaseCount('status_histories', 0);
+
+            // Scopes filter accurately.
+            $unblockedItem = WorkItem::factory()->forProject($project)->todo()->create();
+            $this->assertSame([$editedItem->id], WorkItem::query()->forProject($project)->blocked()->pluck('id')->all());
+            $this->assertSame([$unblockedItem->id], WorkItem::query()->forProject($project)->unblocked()->pluck('id')->all());
+
+            // Unblock clears all four blocking columns and keeps lifecycle fields untouched.
+            $unblockResult = $service->unblock($project, $editedItem);
+            $this->assertTrue($unblockResult['was_blocked']);
+            $this->assertSame(0, $unblockResult['blocked_count']);
+            $fresh = $unblockResult['work_item']->fresh();
+            $this->assertFalse($fresh->is_blocked);
+            $this->assertNull($fresh->blocked_reason);
+            $this->assertNull($fresh->blocked_owner_id);
+            $this->assertNull($fresh->blocked_at);
+            $this->assertSame('2027-01-04 09:00:00', $fresh->started_at?->format('Y-m-d H:i:s'));
+            $this->assertSame('2027-01-05 09:00:00', $fresh->status_changed_at?->format('Y-m-d H:i:s'));
+            $this->assertSame(2, $fresh->board_position);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_block_rejects_done_items_blank_reason_and_ineligible_owners(): void
+    {
+        $service = app(WorkItemService::class);
+        $project = Project::factory()->active()->create();
+        $otherProject = Project::factory()->active()->create();
+        $member = User::factory()->developer()->create();
+        $inactiveMember = User::factory()->inactive()->developer()->create();
+        $otherMember = User::factory()->developer()->create();
+
+        ProjectMember::factory()->create(['project_id' => $project->id, 'user_id' => $member->id]);
+        ProjectMember::factory()->create(['project_id' => $project->id, 'user_id' => $inactiveMember->id]);
+        ProjectMember::factory()->create(['project_id' => $otherProject->id, 'user_id' => $otherMember->id]);
+
+        $doneItem = WorkItem::factory()->forProject($project)->done()->create();
+        $activeItem = WorkItem::factory()->forProject($project)->inProgress()->create();
+
+        try {
+            $service->block($project, $doneItem, 'Blocked after completion.', $member->id);
+            $this->fail('Expected ValidationException when blocking a Done item.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('blocked_reason', $exception->errors());
+        }
+
+        try {
+            $service->block($project, $activeItem, '    ', $member->id);
+            $this->fail('Expected ValidationException for whitespace-only reason.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('blocked_reason', $exception->errors());
+        }
+
+        foreach ([$inactiveMember->id, $otherMember->id] as $badOwnerId) {
+            try {
+                $service->block($project, $activeItem, 'Valid reason.', $badOwnerId);
+                $this->fail('Expected ValidationException for ineligible owner.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('blocked_owner_id', $exception->errors());
+            }
+        }
     }
 }

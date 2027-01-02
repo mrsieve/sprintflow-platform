@@ -83,6 +83,7 @@ class BoardController extends Controller
                 : [],
             'summary' => $board['summary'],
             'cardAges' => $board['cardAges'],
+            'blockedAges' => $board['blockedAges'],
             'matchingCount' => $board['matchingCount'],
             'totalBoardCount' => $board['totalBoardCount'],
             'canCreateCurrentProject' => $canCreateCurrentProject,

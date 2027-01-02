@@ -176,6 +176,11 @@ class WorkItem extends Model
         return $this->reopened_count > 0;
     }
 
+    public function isBlocked(): bool
+    {
+        return (bool) $this->is_blocked;
+    }
+
     public function belongsToProject(Project $project): bool
     {
         return $this->project_id === $project->id;
@@ -277,6 +282,29 @@ class WorkItem extends Model
     public function scopeInBacklog(Builder $query): Builder
     {
         return $query->whereNull('sprint_id');
+    }
+
+    /**
+     * Scope work items that are currently marked as blocked.
+     * Uses the composite (is_blocked, blocked_at) index for Attention Feed compatibility.
+     *
+     * @param  Builder<WorkItem>  $query
+     * @return Builder<WorkItem>
+     */
+    public function scopeBlocked(Builder $query): Builder
+    {
+        return $query->where('is_blocked', true);
+    }
+
+    /**
+     * Scope work items that are not currently marked as blocked.
+     *
+     * @param  Builder<WorkItem>  $query
+     * @return Builder<WorkItem>
+     */
+    public function scopeUnblocked(Builder $query): Builder
+    {
+        return $query->where('is_blocked', false);
     }
 
     /**
