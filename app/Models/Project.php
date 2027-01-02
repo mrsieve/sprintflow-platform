@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ProjectCriticality;
 use App\Enums\ProjectProfile;
 use App\Enums\ProjectStatus;
+use App\Enums\SprintStatus;
 use App\Enums\UserRole;
 use App\Enums\WorkItemType;
 use Database\Factories\ProjectFactory;
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Project extends Model
 {
@@ -145,6 +147,25 @@ class Project extends Model
     {
         return $this->hasMany(BoardColumn::class)
             ->orderBy('position');
+    }
+
+    /**
+     * @return HasMany<Sprint, $this>
+     */
+    public function sprints(): HasMany
+    {
+        return $this->hasMany(Sprint::class)
+            ->orderBy('start_date')
+            ->orderBy('id');
+    }
+
+    /**
+     * @return HasOne<Sprint, $this>
+     */
+    public function activeSprint(): HasOne
+    {
+        return $this->hasOne(Sprint::class)
+            ->where('status', SprintStatus::Active->value);
     }
 
     public function isDraft(): bool

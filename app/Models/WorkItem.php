@@ -99,6 +99,14 @@ class WorkItem extends Model
     }
 
     /**
+     * @return BelongsTo<Sprint, $this>
+     */
+    public function sprint(): BelongsTo
+    {
+        return $this->belongsTo(Sprint::class);
+    }
+
+    /**
      * @return BelongsTo<WorkItem, $this>
      */
     public function parent(): BelongsTo

@@ -7,6 +7,7 @@ use App\Enums\WorkItemStatus;
 use App\Enums\WorkItemType;
 use App\Models\Project;
 use App\Models\ProjectMember;
+use App\Models\Sprint;
 use App\Models\User;
 use App\Models\WorkItem;
 use App\Services\ProjectMemberService;
@@ -31,7 +32,7 @@ class WorkItemFoundationTest extends TestCase
         $this->assertSame(':memory:', DB::connection()->getDatabaseName());
     }
 
-    public function test_work_items_table_has_required_columns_indexes_and_deferred_sprint_fk(): void
+    public function test_work_items_table_has_required_columns_indexes_and_sprint_fk(): void
     {
         $this->assertTrue(Schema::hasColumns('work_items', [
             'id',
@@ -85,7 +86,7 @@ class WorkItemFoundationTest extends TestCase
         $this->assertContains('assignee_id', $fkColumns);
         $this->assertContains('reporter_id', $fkColumns);
         $this->assertContains('blocked_owner_id', $fkColumns);
-        $this->assertNotContains('sprint_id', $fkColumns);
+        $this->assertContains('sprint_id', $fkColumns);
     }
 
     public function test_all_four_types_priorities_statuses_and_planning_fields_persist(): void
@@ -363,10 +364,13 @@ class WorkItemFoundationTest extends TestCase
             'reporter_id' => $pm->id,
             'backlog_position' => null,
         ]);
+        $sprintA = Sprint::factory()->forProject($projectA)->create([
+            'created_by' => $pm->id,
+        ]);
         $sprintItemA = WorkItem::factory()->forProject($projectA)->bug()->create([
             'reporter_id' => $pm->id,
         ]);
-        $sprintItemA->forceFill(['sprint_id' => 10])->save();
+        $sprintItemA->forceFill(['sprint_id' => $sprintA->id])->save();
 
         $itemB = WorkItem::factory()->forProject($projectB)->task()->create([
             'reporter_id' => $otherPm->id,

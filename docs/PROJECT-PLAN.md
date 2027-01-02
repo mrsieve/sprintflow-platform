@@ -15,11 +15,11 @@
 | Task | Description | Progress |
 |------|-------------|----------|
 | Task 1 | Foundation and Project Management | 10/10 |
-| Task 2 | Backlog and Kanban Board | 9/10 |
+| Task 2 | Backlog and Kanban Board | 10/10 |
 | Task 3 | Sprint and Bug Management | 0/10 |
 | Task 4 | Extensions and Final Delivery | 0/10 |
 
-Overall Progress: 19/40
+Overall Progress: 20/40
 
 ## 3. Ticket Status
 
@@ -389,7 +389,10 @@ Acceptance Criteria:
 - Invalid blocking requests are rejected.
 - Blocked duration is calculated correctly.
 
-## [R] SF-210: Task 2 Testing and Review
+## [x] SF-210: Task 2 Testing and Review
+
+- Merged into main (commit `1d05bf6`).
+- Teammate review status is preserved as originally recorded (no separate reviewer name or approval logged).
 
 - Review backlog management.
 - Review drag and drop.
@@ -409,7 +412,7 @@ Acceptance Criteria:
 
 Total Tickets: 10
 
-## [ ] SF-301: Sprint Foundation
+## [R] SF-301: Sprint Foundation
 
 - Create sprints migration.
 - Create Sprint model.

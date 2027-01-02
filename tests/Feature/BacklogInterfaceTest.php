@@ -7,6 +7,7 @@ use App\Enums\WorkItemStatus;
 use App\Enums\WorkItemType;
 use App\Models\Project;
 use App\Models\ProjectMember;
+use App\Models\Sprint;
 use App\Models\User;
 use App\Models\WorkItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -142,10 +143,11 @@ class BacklogInterfaceTest extends TestCase
             'priority' => WorkItemPriority::Low,
             'story_points' => 2,
         ]);
+        $sprint = Sprint::factory()->forProject($project)->create();
         $sprintItem = WorkItem::factory()->forProject($project)->task()->create([
             'title' => 'Hidden Sprint Item',
         ]);
-        $sprintItem->forceFill(['sprint_id' => 10])->save();
+        $sprintItem->forceFill(['sprint_id' => $sprint->id])->save();
 
         $deletedItem = WorkItem::factory()->forProject($project)->task()->create([
             'title' => 'Soft Deleted Hidden Task',
