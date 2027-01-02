@@ -17,6 +17,7 @@
         statusSuccess: null,
         statusWarning: null,
         stateChanged: false,
+        pendingReloadOnDeleteCancel: false,
         editingBlock: false,
         blockReason: '',
         blockOwnerId: '',
@@ -28,6 +29,8 @@
 
         async openDrawer(url) {
             if (!url) return;
+
+            this.pendingReloadOnDeleteCancel = false;
 
             if (!this.open) {
                 this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -98,6 +101,7 @@
             this.statusSuccess = null;
             this.statusWarning = null;
             this.stateChanged = false;
+            this.pendingReloadOnDeleteCancel = false;
             this.editingBlock = false;
             this.blockError = null;
             this.blockSuccess = null;
@@ -489,9 +493,47 @@
             }[state] ?? 'bg-slate-100 text-text-secondary ring-slate-200/80';
         },
 
+        focusableElements() {
+            const panel = this.$refs.panel;
+            if (!panel) return [];
+
+            const selector = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type=\'hidden\']), select:not([disabled]), [tabindex]:not([tabindex=\'-1\'])';
+
+            return Array.from(panel.querySelectorAll(selector)).filter((el) => {
+                const style = window.getComputedStyle(el);
+                return style.display !== 'none' && style.visibility !== 'hidden' && el.getClientRects().length > 0;
+            });
+        },
+
+        handleTab(event) {
+            if (!this.open || !this.$refs.panel) return;
+
+            const elements = this.focusableElements();
+            if (elements.length === 0) {
+                event.preventDefault();
+                this.$refs.panel.focus();
+                return;
+            }
+
+            const first = elements[0];
+            const last = elements[elements.length - 1];
+            const active = document.activeElement;
+
+            if (event.shiftKey) {
+                if (active === first || !this.$refs.panel.contains(active)) {
+                    event.preventDefault();
+                    last.focus();
+                }
+            } else if (active === last || !this.$refs.panel.contains(active)) {
+                event.preventDefault();
+                first.focus();
+            }
+        },
+
         requestDelete() {
             if (!this.item || !this.item.permissions?.can_delete) return;
 
+            this.pendingReloadOnDeleteCancel = this.parentChanged || this.stateChanged;
             this.open = false;
             document.body.classList.remove('overflow-hidden');
             this.$dispatch('prepare-delete-work-item', {
@@ -505,7 +547,9 @@
         }
     }"
     @open-work-item-drawer.window="openDrawer($event.detail.url)"
+    @modal-closed.window="if ($event.detail === 'delete-work-item' && pendingReloadOnDeleteCancel) { pendingReloadOnDeleteCancel = false; window.location.reload(); }"
     @keydown.escape.window="if (open) close()"
+    @keydown.tab.window="if (open) handleTab($event)"
     x-show="open"
     x-cloak
     class="fixed inset-0 z-50 flex justify-end"
@@ -529,6 +573,8 @@
 
     {{-- Slide-over Panel --}}
     <aside
+        x-ref="panel"
+        tabindex="-1"
         x-show="open"
         x-transition:enter="transition ease-out duration-200"
         x-transition:enter-start="translate-x-full"

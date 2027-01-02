@@ -77,6 +77,123 @@
         />
     </div>
 
+    {{-- Work Item Progress (Task 2 Real Database Metrics) --}}
+    @php
+        $projectQuery = $currentProject ? ['project' => $currentProject->key] : [];
+        $backlogUrl = route('backlog.index', $projectQuery);
+        $boardUrl = route('board.index', $projectQuery);
+        $completionDescription = $workItemStats['total_items'] > 0
+            ? $workItemStats['done_items'].' of '.$workItemStats['total_items'].' done'
+            : 'No work items yet';
+        $totalItemsDescription = $currentProject
+            ? 'Work items in '.$currentProject->key
+            : 'Across accessible projects';
+    @endphp
+    <section class="mt-6" aria-labelledby="work-item-progress-heading">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 id="work-item-progress-heading" class="text-[18px] font-semibold tracking-tight text-text-primary">
+                    Work Item Progress
+                </h2>
+                <p class="mt-0.5 text-xs text-text-secondary">
+                    @if ($currentProject)
+                        Live backlog and board metrics for {{ $currentProject->key }}.
+                    @else
+                        Live backlog and board metrics across your authorized projects.
+                    @endif
+                </p>
+            </div>
+
+            @if ($accessibleProjects->isNotEmpty())
+                <div class="flex flex-wrap items-center gap-2">
+                    <x-button variant="secondary" size="sm" :href="$backlogUrl">
+                        <i data-lucide="list-todo" class="h-4 w-4" aria-hidden="true"></i>
+                        <span>Open Backlog</span>
+                    </x-button>
+
+                    <x-button variant="secondary" size="sm" :href="$boardUrl">
+                        <i data-lucide="kanban" class="h-4 w-4" aria-hidden="true"></i>
+                        <span>Open Board</span>
+                    </x-button>
+                </div>
+            @endif
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-4">
+            <x-stat-card
+                data-dashboard-stat="total_items"
+                label="Total Items"
+                :value="$workItemStats['total_items']"
+                :description="$totalItemsDescription"
+                icon="layers"
+                tone="primary"
+            />
+
+            <x-stat-card
+                data-dashboard-stat="completion_rate"
+                label="Completion Rate"
+                :value="$workItemStats['completion_percentage'].'%'"
+                :description="$completionDescription"
+                icon="check-circle-2"
+                tone="success"
+            />
+
+            <x-stat-card
+                data-dashboard-stat="blocked_items"
+                label="Blocked Items"
+                :value="$workItemStats['blocked_items']"
+                description="Currently marked as blocked"
+                icon="alert-triangle"
+                :tone="$workItemStats['blocked_items'] > 0 ? 'danger' : 'neutral'"
+            />
+
+            <x-stat-card
+                data-dashboard-stat="open_bugs"
+                label="Open Bugs"
+                :value="$workItemStats['open_bugs']"
+                description="Bug work items not yet done"
+                icon="bug"
+                :tone="$workItemStats['open_bugs'] > 0 ? 'warning' : 'neutral'"
+            />
+        </div>
+
+        <x-card
+            class="mt-4"
+            title="Work Item Status Breakdown"
+            :subtitle="$currentProject ? 'Distribution across Kanban columns for '.$currentProject->key : 'Distribution across Kanban columns in authorized scope'"
+        >
+            @if ($workItemStats['total_items'] === 0)
+                <p class="text-sm text-text-secondary">
+                    No work items have been created yet in this scope.
+                </p>
+            @else
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    @foreach ($statusBreakdown as $entry)
+                        <div>
+                            <div class="flex items-center justify-between text-sm">
+                                <span class="font-medium text-text-primary">{{ $entry['label'] }}</span>
+                                <span class="tabular-nums text-xs text-text-secondary">
+                                    {{ $entry['count'] }} ({{ $entry['percentage'] }}%)
+                                </span>
+                            </div>
+                            <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                                <div
+                                    class="h-full rounded-full {{ $entry['bar_class'] }} transition-all duration-200"
+                                    style="width: {{ $entry['percentage'] }}%"
+                                    role="progressbar"
+                                    aria-label="{{ $entry['label'] }} work items"
+                                    aria-valuenow="{{ $entry['percentage'] }}"
+                                    aria-valuemin="0"
+                                    aria-valuemax="100"
+                                ></div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </x-card>
+    </section>
+
     {{-- Main Dashboard Grid --}}
     <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
         {{-- Recent Projects Table --}}
@@ -95,7 +212,76 @@
                         : 'You are not assigned to any projects yet. Contact a Project Manager or Admin to be added.'"
                 />
             @else
-                <div class="overflow-x-auto">
+                {{-- Mobile Stacked Cards --}}
+                <div class="divide-y divide-border md:hidden" data-recent-projects-mobile>
+                    @foreach ($recentProjects as $project)
+                        @php
+                            $profileVariant = match ($project->profile) {
+                                \App\Enums\ProjectProfile::Formal => 'indigo',
+                                \App\Enums\ProjectProfile::Standard => 'primary',
+                                \App\Enums\ProjectProfile::Lite => 'success',
+                            };
+                            $statusVariant = match ($project->status) {
+                                \App\Enums\ProjectStatus::Active => 'success',
+                                \App\Enums\ProjectStatus::Draft => 'warning',
+                            };
+                        @endphp
+                        <div class="space-y-3 p-4 transition-colors duration-150 hover:bg-background/60">
+                            <div class="flex items-start justify-between gap-3">
+                                <a
+                                    href="{{ route('dashboard', ['project' => $project->key]) }}"
+                                    class="group min-w-0 flex-1 focus:outline-none"
+                                >
+                                    <span class="block truncate text-sm font-semibold text-text-primary transition-colors duration-150 group-hover:text-primary group-focus:text-primary">
+                                        {{ $project->name }}
+                                    </span>
+                                    <span class="mt-0.5 block text-xs text-text-secondary">
+                                        {{ $project->key }}
+                                        @if ($project->manager)
+                                            | Manager: {{ $project->manager->name }}
+                                        @endif
+                                    </span>
+                                </a>
+
+                                <div class="flex shrink-0 flex-col items-end gap-1.5">
+                                    <x-badge :variant="$statusVariant" size="sm" :dot="true">
+                                        {{ $project->status->label() }}
+                                    </x-badge>
+                                    <x-badge :variant="$profileVariant" size="sm">
+                                        {{ $project->profile->label() }}
+                                    </x-badge>
+                                </div>
+                            </div>
+
+                            <dl class="grid grid-cols-3 gap-2 border-t border-border/80 pt-2.5 text-xs">
+                                <div>
+                                    <dt class="text-[11px] text-text-secondary">Team</dt>
+                                    <dd class="mt-0.5 font-medium tabular-nums text-text-primary">{{ $project->team_size }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-[11px] text-text-secondary">Duration</dt>
+                                    <dd class="mt-0.5 font-medium tabular-nums text-text-primary">
+                                        {{ $project->duration_weeks }} {{ $project->duration_weeks === 1 ? 'wk' : 'wks' }}
+                                    </dd>
+                                </div>
+                                <div class="text-right">
+                                    <dt class="text-[11px] text-text-secondary">Members</dt>
+                                    <dd class="mt-0.5 font-medium tabular-nums">
+                                        <a
+                                            href="{{ route('members.index', ['project' => $project->key]) }}"
+                                            class="text-primary hover:underline"
+                                        >
+                                            {{ $project->memberships_count }}
+                                        </a>
+                                    </dd>
+                                </div>
+                            </dl>
+                        </div>
+                    @endforeach
+                </div>
+
+                {{-- Desktop Table --}}
+                <div class="hidden overflow-x-auto md:block" data-recent-projects-desktop>
                     <table class="min-w-full divide-y divide-border text-left text-sm">
                         <thead class="bg-background/80 text-xs font-semibold uppercase tracking-wide text-text-secondary">
                             <tr>

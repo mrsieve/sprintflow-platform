@@ -22,7 +22,7 @@ class UpdateWorkItemParentRequest extends FormRequest
         }
 
         if (! $workItem->belongsToProject($project)) {
-            return false;
+            abort(404);
         }
 
         $workItem->setRelation('project', $project);

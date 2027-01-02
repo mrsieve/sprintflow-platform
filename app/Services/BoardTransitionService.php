@@ -166,6 +166,7 @@ class BoardTransitionService
                 'parent:id,project_id,item_key,title,type,status',
                 'assignee:id,name,email,role,avatar,is_active',
                 'reporter:id,name,email,role,avatar',
+                'blockedOwner:id,name,email,role,avatar,is_active',
             ]);
 
             $summary = $this->computeProjectBoardSummary($lockedProject);

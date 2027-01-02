@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\User;
+use App\Models\WorkItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -295,5 +296,221 @@ class DashboardAndLayoutTest extends TestCase
         $this->assertSame(25, $breakdown['standard']['percentage']);
         $this->assertSame(1, $breakdown['lite']['count']);
         $this->assertSame(25, $breakdown['lite']['percentage']);
+    }
+
+    public function test_dashboard_work_item_statistics_and_status_breakdown_respect_role_scoping(): void
+    {
+        $pm = User::factory()->projectManager()->create();
+        $otherPm = User::factory()->projectManager()->create();
+        $dev = User::factory()->developer()->create();
+
+        $accessible = Project::factory()->standard()->active()->create([
+            'key' => 'APP',
+            'name' => 'SprintFlow Core',
+            'manager_id' => $pm->id,
+            'created_by' => $pm->id,
+        ]);
+        ProjectMember::factory()->create([
+            'project_id' => $accessible->id,
+            'user_id' => $dev->id,
+            'added_by' => $pm->id,
+        ]);
+
+        $secret = Project::factory()->formal()->active()->create([
+            'key' => 'SEC',
+            'name' => 'Secret Initiative',
+            'manager_id' => $otherPm->id,
+            'created_by' => $otherPm->id,
+        ]);
+
+        // Accessible project items: 1 todo epic, 1 in_progress blocked story, 1 review open bug, 1 done bug, 1 deleted bug.
+        WorkItem::factory()->forProject($accessible)->epic()->todo()->create([
+            'reporter_id' => $pm->id,
+        ]);
+        WorkItem::factory()->forProject($accessible)->story()->inProgress()->blocked('Waiting on API', $dev)->create([
+            'reporter_id' => $pm->id,
+        ]);
+        WorkItem::factory()->forProject($accessible)->bug()->review()->create([
+            'reporter_id' => $dev->id,
+        ]);
+        WorkItem::factory()->forProject($accessible)->bug()->done()->create([
+            'reporter_id' => $dev->id,
+        ]);
+        $deletedBug = WorkItem::factory()->forProject($accessible)->bug()->todo()->create([
+            'reporter_id' => $dev->id,
+        ]);
+        $deletedBug->delete();
+
+        // Inaccessible project items must never leak into dev or pm stats.
+        WorkItem::factory()->forProject($secret)->bug()->todo()->blocked('External lock', $otherPm)->count(3)->create([
+            'reporter_id' => $otherPm->id,
+        ]);
+
+        $response = $this->actingAs($dev)->get(route('dashboard', ['project' => $accessible->key]));
+        $response->assertOk();
+
+        $workItemStats = $response->viewData('workItemStats');
+        $this->assertSame(4, $workItemStats['total_items']);
+        $this->assertSame(1, $workItemStats['todo_items']);
+        $this->assertSame(1, $workItemStats['in_progress_items']);
+        $this->assertSame(1, $workItemStats['review_items']);
+        $this->assertSame(1, $workItemStats['done_items']);
+        $this->assertSame(1, $workItemStats['blocked_items']);
+        $this->assertSame(1, $workItemStats['open_bugs']);
+        $this->assertSame(25, $workItemStats['completion_percentage']);
+
+        $statusBreakdown = collect($response->viewData('statusBreakdown'))->keyBy(
+            fn (array $entry): string => $entry['status']->value
+        );
+        $this->assertSame(25, $statusBreakdown['todo']['percentage']);
+        $this->assertSame(25, $statusBreakdown['in_progress']['percentage']);
+        $this->assertSame(25, $statusBreakdown['review']['percentage']);
+        $this->assertSame(25, $statusBreakdown['done']['percentage']);
+
+        $response->assertSee('Work Item Progress');
+        $response->assertSee('25%');
+        $response->assertSee('1 of 4 done');
+        $response->assertSee(route('backlog.index', ['project' => $accessible->key]), false);
+        $response->assertSee(route('board.index', ['project' => $accessible->key]), false);
+        $response->assertDontSee('WIP limit exceeded');
+        $response->assertDontSee('Attention Feed summary');
+        $response->assertDontSee('Time Tracking summary');
+    }
+
+    public function test_dashboard_work_item_empty_state_and_query_count_do_not_scale_with_items(): void
+    {
+        $pm = User::factory()->projectManager()->create();
+        $project = Project::factory()->standard()->active()->create([
+            'key' => 'QRY',
+            'manager_id' => $pm->id,
+            'created_by' => $pm->id,
+        ]);
+
+        $emptyResponse = $this->actingAs($pm)->get(route('dashboard'));
+        $emptyResponse->assertOk();
+        $emptyResponse->assertSee('No work items have been created yet in this scope.');
+        $this->assertSame(0, $emptyResponse->viewData('workItemStats')['total_items']);
+        $this->assertSame(0, $emptyResponse->viewData('workItemStats')['completion_percentage']);
+
+        WorkItem::factory()->forProject($project)->story()->create(['reporter_id' => $pm->id]);
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->actingAs($pm)->get(route('dashboard'))->assertOk();
+        $smallQueryCount = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        WorkItem::factory()->forProject($project)->task()->count(11)->create(['reporter_id' => $pm->id]);
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $expandedResponse = $this->actingAs($pm)->get(route('dashboard'));
+        $expandedQueryCount = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        $expandedResponse->assertOk();
+        $this->assertSame(12, $expandedResponse->viewData('workItemStats')['total_items']);
+        $this->assertSame($smallQueryCount, $expandedQueryCount);
+    }
+
+    public function test_mobile_breadcrumb_and_recent_projects_cards_render_cleanly(): void
+    {
+        $pm = User::factory()->projectManager()->create(['name' => 'Daniel Wilson']);
+        $dev = User::factory()->developer()->create();
+
+        $project = Project::factory()->standard()->active()->create([
+            'key' => 'MOB',
+            'name' => 'Mobile Experience Platform',
+            'manager_id' => $pm->id,
+            'team_size' => 4,
+            'duration_weeks' => 1,
+            'created_by' => $pm->id,
+        ]);
+        ProjectMember::factory()->create([
+            'project_id' => $project->id,
+            'user_id' => $dev->id,
+            'added_by' => $pm->id,
+        ]);
+
+        $response = $this->actingAs($pm)->get(route('dashboard', ['project' => $project->key]));
+        $response->assertOk();
+
+        // Entire breadcrumb hides below sm while keeping full trail and chevrons from sm upward.
+        $response->assertSee('<nav aria-label="Breadcrumb" class="hidden min-w-0 items-center text-sm sm:flex">', false);
+        $response->assertSee('<li class="flex min-w-0 items-center gap-1.5">', false);
+        $response->assertSee('h-3.5 w-3.5 shrink-0 text-slate-400', false);
+        $response->assertDontSee('hidden h-3.5 w-3.5 shrink-0 text-slate-400 sm:inline-block', false);
+        $response->assertSee('aria-current="page"', false);
+
+        // Header controls remain intact with tightened mobile project selector width for long keys.
+        $response->assertSee('aria-label="Open navigation menu"', false);
+        $response->assertSee('max-w-[140px] min-w-0', false);
+        $response->assertSee('sm:max-w-[240px]', false);
+        $response->assertSee('aria-label="Notifications"', false);
+        $response->assertSee('aria-label="User menu"', false);
+
+        // Mobile stacked cards and desktop table both render with complete project info and links.
+        $response->assertSee('data-recent-projects-mobile', false);
+        $response->assertSee('data-recent-projects-desktop', false);
+        $response->assertSee('divide-y divide-border md:hidden', false);
+        $response->assertSee('hidden overflow-x-auto md:block', false);
+        $response->assertSee('Mobile Experience Platform');
+        $response->assertSee('Manager: Daniel Wilson');
+        $response->assertSee('1 wk');
+        $response->assertSee(route('members.index', ['project' => $project->key]), false);
+        $response->assertSee(route('dashboard', ['project' => $project->key]), false);
+    }
+
+    public function test_multi_project_dashboard_aggregates_authorized_projects_and_excludes_unauthorized_from_selector(): void
+    {
+        $pm = User::factory()->projectManager()->create();
+        $otherPm = User::factory()->projectManager()->create();
+
+        $projectA = Project::factory()->standard()->active()->create([
+            'key' => 'ALP',
+            'name' => 'Alpha Portal',
+            'manager_id' => $pm->id,
+            'created_by' => $pm->id,
+        ]);
+        $projectB = Project::factory()->lite()->active()->create([
+            'key' => 'BET',
+            'name' => 'Beta Microsite',
+            'manager_id' => $pm->id,
+            'created_by' => $pm->id,
+        ]);
+        $secret = Project::factory()->formal()->active()->create([
+            'key' => 'HID',
+            'name' => 'Hidden Vault',
+            'manager_id' => $otherPm->id,
+            'created_by' => $otherPm->id,
+        ]);
+
+        WorkItem::factory()->forProject($projectA)->story()->todo()->create(['reporter_id' => $pm->id]);
+        WorkItem::factory()->forProject($projectA)->bug()->inProgress()->blocked('Blocked A', $pm)->create(['reporter_id' => $pm->id]);
+        WorkItem::factory()->forProject($projectB)->task()->done()->create(['reporter_id' => $pm->id]);
+        WorkItem::factory()->forProject($projectB)->bug()->done()->create(['reporter_id' => $pm->id]);
+        WorkItem::factory()->forProject($secret)->bug()->todo()->blocked('Secret block', $otherPm)->count(5)->create(['reporter_id' => $otherPm->id]);
+
+        $response = $this->actingAs($pm)->get(route('dashboard'));
+        $response->assertOk();
+
+        $stats = $response->viewData('workItemStats');
+        $this->assertSame(4, $stats['total_items']);
+        $this->assertSame(1, $stats['todo_items']);
+        $this->assertSame(1, $stats['in_progress_items']);
+        $this->assertSame(0, $stats['review_items']);
+        $this->assertSame(2, $stats['done_items']);
+        $this->assertSame(1, $stats['blocked_items']);
+        $this->assertSame(1, $stats['open_bugs']);
+        $this->assertSame(50, $stats['completion_percentage']);
+
+        $response->assertSee('Alpha Portal');
+        $response->assertSee('Beta Microsite');
+        $response->assertDontSee('Hidden Vault');
+        $response->assertDontSee('HID');
+        $this->assertSame(
+            ['ALP', 'BET'],
+            $response->viewData('accessibleProjects')->pluck('key')->all()
+        );
     }
 }

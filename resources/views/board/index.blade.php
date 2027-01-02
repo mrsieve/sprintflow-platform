@@ -187,6 +187,7 @@
                 tone="warning"
             />
             <x-stat-card
+                class="col-span-2 lg:col-span-1"
                 data-board-summary-card="done"
                 label="Done"
                 :value="$summary['done']"
@@ -483,9 +484,9 @@
                             };
 
                             $wipBadgeAria = match ($wipState) {
-                                'exceeded' => 'WIP limit exceeded: '.$wip['count'].' of '.$wip['limit'].' items in '.$column['name'],
-                                'at_limit' => 'WIP limit reached: '.$wip['count'].' of '.$wip['limit'].' items in '.$column['name'],
-                                'ok' => 'WIP count: '.$wip['count'].' of '.$wip['limit'].' items in '.$column['name'],
+                                'exceeded' => 'WIP limit exceeded: '.$wip['count'].' of '.$wip['limit'].' '.($wip['limit'] === 1 ? 'item' : 'items').' in '.$column['name'],
+                                'at_limit' => 'WIP limit reached: '.$wip['count'].' of '.$wip['limit'].' '.($wip['limit'] === 1 ? 'item' : 'items').' in '.$column['name'],
+                                'ok' => 'WIP count: '.$wip['count'].' of '.$wip['limit'].' '.($wip['limit'] === 1 ? 'item' : 'items').' in '.$column['name'],
                                 default => 'No WIP limit set for '.$column['name'],
                             };
 

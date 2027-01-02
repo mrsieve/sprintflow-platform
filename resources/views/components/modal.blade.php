@@ -65,6 +65,7 @@
 
             this.open = false;
             document.body.classList.remove('overflow-hidden');
+            this.$dispatch('modal-closed', this.modalName);
 
             const target = this.previousFocus;
             this.previousFocus = null;

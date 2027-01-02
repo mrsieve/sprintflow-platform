@@ -28,6 +28,24 @@ class BoardService
      */
     public function ensureDefaultColumns(Project $project): Collection
     {
+        $existingColumns = BoardColumn::query()
+            ->forProject($project)
+            ->ordered()
+            ->get();
+
+        $defaultStatusValues = array_map(
+            static fn (array $default): string => $default['status']->value,
+            BoardColumn::DEFAULT_COLUMNS
+        );
+
+        $existingStatusValues = $existingColumns
+            ->map(static fn (BoardColumn $column): string => $column->status->value)
+            ->all();
+
+        if (array_diff($defaultStatusValues, $existingStatusValues) === []) {
+            return $existingColumns;
+        }
+
         return DB::transaction(function () use ($project): Collection {
             // Lock the project row to serialize lazy or concurrent column provisioning.
             $lockedProject = Project::query()
@@ -626,7 +644,7 @@ class BoardService
             } else {
                 $query->where(static function (Builder $epicQuery) use ($validEpicId): void {
                     $epicQuery->where('parent_id', $validEpicId)
-                        ->orWhereKey($validEpicId);
+                        ->orWhere('id', $validEpicId);
                 });
             }
         }

@@ -4,9 +4,12 @@ namespace App\Services;
 
 use App\Enums\ProjectProfile;
 use App\Enums\ProjectStatus;
+use App\Enums\WorkItemStatus;
+use App\Enums\WorkItemType;
 use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\User;
+use App\Models\WorkItem;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -24,6 +27,23 @@ class DashboardService
      *         draft_projects: int,
      *         assigned_members: int
      *     },
+     *     workItemStats: array{
+     *         total_items: int,
+     *         todo_items: int,
+     *         in_progress_items: int,
+     *         review_items: int,
+     *         done_items: int,
+     *         blocked_items: int,
+     *         open_bugs: int,
+     *         completion_percentage: int
+     *     },
+     *     statusBreakdown: list<array{
+     *         status: WorkItemStatus,
+     *         label: string,
+     *         count: int,
+     *         percentage: int,
+     *         bar_class: string
+     *     }>,
      *     profileBreakdown: list<array{
      *         profile: ProjectProfile,
      *         label: string,
@@ -65,6 +85,9 @@ class DashboardService
                 ->count('user_id')
             : 0;
 
+        $workItemStats = $this->workItemStats($scopedProjectIds);
+        $statusBreakdown = $this->formatStatusBreakdown($workItemStats);
+
         $profileCounts = $this->profileCounts($scopedQuery);
         $profileBreakdown = $this->formatProfileBreakdown($profileCounts, $totalProjects);
 
@@ -87,9 +110,125 @@ class DashboardService
                 'draft_projects' => $draftProjects,
                 'assigned_members' => $assignedMembers,
             ],
+            'workItemStats' => $workItemStats,
+            'statusBreakdown' => $statusBreakdown,
             'profileBreakdown' => $profileBreakdown,
             'recentProjects' => $recentProjects,
         ];
+    }
+
+    /**
+     * Compute aggregate Task 2 work item statistics across the scoped projects
+     * using a single read-only query.
+     *
+     * @param  Collection<int, int>  $scopedProjectIds
+     * @return array{
+     *     total_items: int,
+     *     todo_items: int,
+     *     in_progress_items: int,
+     *     review_items: int,
+     *     done_items: int,
+     *     blocked_items: int,
+     *     open_bugs: int,
+     *     completion_percentage: int
+     * }
+     */
+    private function workItemStats(Collection $scopedProjectIds): array
+    {
+        if ($scopedProjectIds->isEmpty()) {
+            return [
+                'total_items' => 0,
+                'todo_items' => 0,
+                'in_progress_items' => 0,
+                'review_items' => 0,
+                'done_items' => 0,
+                'blocked_items' => 0,
+                'open_bugs' => 0,
+                'completion_percentage' => 0,
+            ];
+        }
+
+        $row = WorkItem::query()
+            ->whereIn('project_id', $scopedProjectIds)
+            ->selectRaw('COUNT(*) as total_items')
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as todo_items', [WorkItemStatus::Todo->value])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as in_progress_items', [WorkItemStatus::InProgress->value])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as review_items', [WorkItemStatus::Review->value])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as done_items', [WorkItemStatus::Done->value])
+            ->selectRaw('SUM(CASE WHEN is_blocked = 1 THEN 1 ELSE 0 END) as blocked_items')
+            ->selectRaw('SUM(CASE WHEN type = ? AND status != ? THEN 1 ELSE 0 END) as open_bugs', [
+                WorkItemType::Bug->value,
+                WorkItemStatus::Done->value,
+            ])
+            ->first();
+
+        $totalItems = (int) ($row?->total_items ?? 0);
+        $doneItems = (int) ($row?->done_items ?? 0);
+
+        return [
+            'total_items' => $totalItems,
+            'todo_items' => (int) ($row?->todo_items ?? 0),
+            'in_progress_items' => (int) ($row?->in_progress_items ?? 0),
+            'review_items' => (int) ($row?->review_items ?? 0),
+            'done_items' => $doneItems,
+            'blocked_items' => (int) ($row?->blocked_items ?? 0),
+            'open_bugs' => (int) ($row?->open_bugs ?? 0),
+            'completion_percentage' => $totalItems > 0 ? (int) round(($doneItems / $totalItems) * 100) : 0,
+        ];
+    }
+
+    /**
+     * @param  array{
+     *     total_items: int,
+     *     todo_items: int,
+     *     in_progress_items: int,
+     *     review_items: int,
+     *     done_items: int,
+     *     blocked_items: int,
+     *     open_bugs: int,
+     *     completion_percentage: int
+     * }  $workItemStats
+     * @return list<array{
+     *     status: WorkItemStatus,
+     *     label: string,
+     *     count: int,
+     *     percentage: int,
+     *     bar_class: string
+     * }>
+     */
+    private function formatStatusBreakdown(array $workItemStats): array
+    {
+        $totalItems = $workItemStats['total_items'];
+
+        $countsByStatus = [
+            WorkItemStatus::Todo->value => $workItemStats['todo_items'],
+            WorkItemStatus::InProgress->value => $workItemStats['in_progress_items'],
+            WorkItemStatus::Review->value => $workItemStats['review_items'],
+            WorkItemStatus::Done->value => $workItemStats['done_items'],
+        ];
+
+        $colors = [
+            WorkItemStatus::Todo->value => 'bg-slate-400',
+            WorkItemStatus::InProgress->value => 'bg-primary',
+            WorkItemStatus::Review->value => 'bg-warning',
+            WorkItemStatus::Done->value => 'bg-success',
+        ];
+
+        return array_map(
+            static function (WorkItemStatus $status) use ($countsByStatus, $totalItems, $colors): array {
+                $count = $countsByStatus[$status->value] ?? 0;
+                $percentage = $totalItems > 0 ? (int) round(($count / $totalItems) * 100) : 0;
+
+                return [
+                    'status' => $status,
+                    'label' => $status->label(),
+                    'count' => $count,
+                    'percentage' => $percentage,
+                    'bar_class' => $colors[$status->value],
+                ];
+            },
+            WorkItemStatus::cases()
+        );
     }
 
     /**

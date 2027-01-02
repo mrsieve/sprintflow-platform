@@ -690,7 +690,7 @@ class BacklogService
             } else {
                 $query->where(static function (Builder $epicQuery) use ($validEpicId): void {
                     $epicQuery->where('parent_id', $validEpicId)
-                        ->orWhereKey($validEpicId);
+                        ->orWhere('id', $validEpicId);
                 });
             }
         }
