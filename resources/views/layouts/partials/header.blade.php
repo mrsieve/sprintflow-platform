@@ -32,7 +32,7 @@
                     <button
                         type="button"
                         aria-haspopup="menu"
-                        class="inline-flex h-9 max-w-[180px] items-center gap-2 rounded-lg border border-border bg-surface px-2.5 text-sm font-medium text-text-primary transition-colors duration-150 hover:bg-background focus:outline-none focus:ring-2 focus:ring-blue-200 sm:max-w-[240px] sm:px-3"
+                        class="inline-flex h-9 max-w-[140px] min-w-0 items-center gap-2 rounded-lg border border-border bg-surface px-2.5 text-sm font-medium text-text-primary transition-colors duration-150 hover:bg-background focus:outline-none focus:ring-2 focus:ring-blue-200 sm:max-w-[240px] sm:px-3"
                     >
                         <i data-lucide="folder-kanban" class="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true"></i>
                         <span class="hidden truncate sm:inline">

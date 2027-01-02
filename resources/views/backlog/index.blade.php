@@ -145,7 +145,7 @@
             <x-stat-card
                 label="Stories / Tasks"
                 :value="$summary['stories'] + $summary['tasks']"
-                :description="$summary['stories'].' stories, '.$summary['tasks'].' tasks'"
+                :description="$summary['stories'].' '.($summary['stories'] === 1 ? 'story' : 'stories').', '.$summary['tasks'].' '.($summary['tasks'] === 1 ? 'task' : 'tasks')"
                 icon="check-square"
                 tone="success"
             />
@@ -157,6 +157,7 @@
                 tone="warning"
             />
             <x-stat-card
+                class="col-span-2 lg:col-span-1"
                 label="Story Points"
                 :value="$summary['total_points']"
                 :description="$summary['unassigned'].' unassigned'"
@@ -527,7 +528,7 @@
 
                                 <span class="rounded-md border border-indigo-200/70 bg-surface px-2 py-0.5 text-[11px] font-medium tabular-nums text-text-secondary">
                                     @if ($hasActiveFilters && $group['matchingChildrenCount'] !== $group['totalChildrenCount'])
-                                        {{ $group['matchingChildrenCount'] }}/{{ $group['totalChildrenCount'] }} items
+                                        {{ $group['matchingChildrenCount'] }}/{{ $group['totalChildrenCount'] }} {{ $group['totalChildrenCount'] === 1 ? 'item' : 'items' }}
                                     @else
                                         {{ $group['totalChildrenCount'] }} {{ $group['totalChildrenCount'] === 1 ? 'item' : 'items' }}
                                     @endif

@@ -796,4 +796,107 @@ class ProjectManagementTest extends TestCase
         $this->assertSame($pm->id, $project->manager_id);
         $this->assertNull($project->product_owner_id);
     }
+
+    public function test_projects_index_renders_responsive_mobile_cards_and_desktop_table(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $pm = User::factory()->projectManager()->create(['name' => 'Daniel Wilson']);
+        $dev = User::factory()->developer()->create();
+
+        $drifted = Project::factory()->create([
+            'key' => 'DRFT',
+            'name' => 'Drifted Formal Initiative',
+            'manager_id' => $pm->id,
+            'created_by' => $pm->id,
+            'status' => ProjectStatus::Active,
+            'criticality' => ProjectCriticality::High,
+            'team_size' => 6,
+            'duration_weeks' => 1,
+            'has_external_customer' => true,
+            'requires_contract' => false,
+            'suggested_profile' => ProjectProfile::Standard,
+            'profile' => ProjectProfile::Standard,
+            'profile_override_reason' => null,
+        ]);
+
+        $overridden = Project::factory()->formal()->create([
+            'key' => 'OVRD',
+            'name' => 'Overridden Standard Portal',
+            'manager_id' => $pm->id,
+            'created_by' => $pm->id,
+            'status' => ProjectStatus::Draft,
+            'criticality' => ProjectCriticality::Medium,
+            'team_size' => 4,
+            'duration_weeks' => 8,
+            'suggested_profile' => ProjectProfile::Formal,
+            'profile' => ProjectProfile::Standard,
+            'profile_override_reason' => 'Approved waiver.',
+        ]);
+
+        ProjectMember::factory()->create(['project_id' => $drifted->id, 'user_id' => $dev->id, 'added_by' => $pm->id]);
+        ProjectMember::factory()->create(['project_id' => $overridden->id, 'user_id' => $dev->id, 'added_by' => $pm->id]);
+
+        $extractMobileSection = function (string $html): string {
+            $start = strpos($html, 'data-projects-mobile');
+            $end = strpos($html, 'data-projects-desktop');
+            $this->assertNotFalse($start);
+            $this->assertNotFalse($end);
+
+            return substr($html, $start, $end - $start);
+        };
+
+        // Admin sees both mobile cards and desktop table, all fields, links, and View/Edit/Delete 44x44px buttons.
+        $adminResponse = $this->actingAs($admin)->get(route('projects.index'));
+        $adminResponse->assertOk()
+            ->assertSee('divide-y divide-border lg:hidden', false)
+            ->assertSee('hidden overflow-x-auto lg:block', false)
+            ->assertDontSee("\u{2014}")
+            ->assertDontSee("\u{2013}");
+
+        $adminMobile = $extractMobileSection($adminResponse->getContent());
+        $this->assertStringContainsString('Drifted Formal Initiative', $adminMobile);
+        $this->assertStringContainsString('Overridden Standard Portal', $adminMobile);
+        $this->assertStringContainsString('DRFT', $adminMobile);
+        $this->assertStringContainsString('OVRD', $adminMobile);
+        $this->assertStringContainsString('Manager: Daniel Wilson', $adminMobile);
+        $this->assertStringContainsString('Recommended: Formal', $adminMobile);
+        $this->assertStringContainsString('Suggested: Formal', $adminMobile);
+        $this->assertStringContainsString('Active', $adminMobile);
+        $this->assertStringContainsString('Draft', $adminMobile);
+        $this->assertStringContainsString('High', $adminMobile);
+        $this->assertStringContainsString('Medium', $adminMobile);
+        $this->assertStringContainsString('1 wk', $adminMobile);
+        $this->assertStringContainsString('8 wks', $adminMobile);
+        $this->assertStringContainsString(route('projects.show', $drifted), $adminMobile);
+        $this->assertStringContainsString(route('projects.edit', $drifted), $adminMobile);
+        $this->assertStringContainsString(route('members.index', ['project' => $drifted->key]), $adminMobile);
+        $this->assertStringContainsString('prepare-delete-project', $adminMobile);
+        $this->assertStringContainsString('open-modal', $adminMobile);
+        $this->assertStringContainsString('h-11 w-11', $adminMobile);
+        $this->assertStringContainsString('title="View project"', $adminMobile);
+        $this->assertStringContainsString('aria-label="View Drifted Formal Initiative"', $adminMobile);
+        $this->assertStringContainsString('title="Edit project"', $adminMobile);
+        $this->assertStringContainsString('aria-label="Edit Drifted Formal Initiative"', $adminMobile);
+        $this->assertStringContainsString('title="Delete project"', $adminMobile);
+        $this->assertStringContainsString('aria-label="Delete Drifted Formal Initiative"', $adminMobile);
+
+        // Managing PM sees View and Edit on mobile cards, but never Delete.
+        $pmResponse = $this->actingAs($pm)->get(route('projects.index'));
+        $pmResponse->assertOk();
+        $pmMobile = $extractMobileSection($pmResponse->getContent());
+        $this->assertStringContainsString(route('projects.show', $drifted), $pmMobile);
+        $this->assertStringContainsString(route('projects.edit', $drifted), $pmMobile);
+        $this->assertStringNotContainsString('prepare-delete-project', $pmMobile);
+        $this->assertStringNotContainsString('title="Delete project"', $pmMobile);
+
+        // Assigned Developer sees View only on mobile cards, without Edit or Delete.
+        $devResponse = $this->actingAs($dev)->get(route('projects.index'));
+        $devResponse->assertOk();
+        $devMobile = $extractMobileSection($devResponse->getContent());
+        $this->assertStringContainsString(route('projects.show', $drifted), $devMobile);
+        $this->assertStringNotContainsString(route('projects.edit', $drifted), $devMobile);
+        $this->assertStringNotContainsString('title="Edit project"', $devMobile);
+        $this->assertStringNotContainsString('prepare-delete-project', $devMobile);
+        $this->assertStringNotContainsString('title="Delete project"', $devMobile);
+    }
 }

@@ -20,10 +20,17 @@ class UpdateWorkItemRequest extends FormRequest
         $project = $this->route('project');
         $workItem = $this->route('workItem');
 
-        return $project instanceof Project
-            && $workItem instanceof WorkItem
-            && $workItem->belongsToProject($project)
-            && ($this->user()?->can('update', $workItem) ?? false);
+        if (! $project instanceof Project || ! $workItem instanceof WorkItem) {
+            return false;
+        }
+
+        if (! $workItem->belongsToProject($project)) {
+            abort(404);
+        }
+
+        $workItem->setRelation('project', $project);
+
+        return $this->user()?->can('update', $workItem) ?? false;
     }
 
     protected function prepareForValidation(): void

@@ -206,15 +206,17 @@ function applyColumnWipVisuals(root, status, wipInfo) {
         let badgeText = 'Unlimited';
         let badgeAria = `No WIP limit set for ${columnName}`;
 
+        const limitUnit = limit === 1 ? 'item' : 'items';
+
         if (state === 'exceeded' && limit !== null) {
             badgeText = `WIP ${count}/${limit} (Over limit)`;
-            badgeAria = `WIP limit exceeded: ${count} of ${limit} items in ${columnName}`;
+            badgeAria = `WIP limit exceeded: ${count} of ${limit} ${limitUnit} in ${columnName}`;
         } else if (state === 'at_limit' && limit !== null) {
             badgeText = `WIP ${count}/${limit} (At limit)`;
-            badgeAria = `WIP limit reached: ${count} of ${limit} items in ${columnName}`;
+            badgeAria = `WIP limit reached: ${count} of ${limit} ${limitUnit} in ${columnName}`;
         } else if (state === 'ok' && limit !== null) {
             badgeText = `WIP ${count}/${limit}`;
-            badgeAria = `WIP count: ${count} of ${limit} items in ${columnName}`;
+            badgeAria = `WIP count: ${count} of ${limit} ${limitUnit} in ${columnName}`;
         }
 
         badgeEl.setAttribute('aria-label', badgeAria);

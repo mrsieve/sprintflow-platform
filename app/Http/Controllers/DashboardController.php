@@ -33,6 +33,8 @@ class DashboardController extends Controller
             'accessibleProjects' => $dashboard['accessibleProjects'],
             'currentProject' => $dashboard['currentProject'],
             'stats' => $dashboard['stats'],
+            'workItemStats' => $dashboard['workItemStats'],
+            'statusBreakdown' => $dashboard['statusBreakdown'],
             'profileBreakdown' => $dashboard['profileBreakdown'],
             'recentProjects' => $dashboard['recentProjects'],
             'navigationGroups' => $navigationGroups,

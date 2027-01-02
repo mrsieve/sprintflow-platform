@@ -15,11 +15,11 @@
 | Task | Description | Progress |
 |------|-------------|----------|
 | Task 1 | Foundation and Project Management | 10/10 |
-| Task 2 | Backlog and Kanban Board | 8/10 |
+| Task 2 | Backlog and Kanban Board | 9/10 |
 | Task 3 | Sprint and Bug Management | 0/10 |
 | Task 4 | Extensions and Final Delivery | 0/10 |
 
-Overall Progress: 18/40
+Overall Progress: 19/40
 
 ## 3. Ticket Status
 
@@ -372,7 +372,10 @@ Acceptance Criteria:
 - Weekends are excluded.
 - Status changes reset current status age.
 
-## [R] SF-209: Blocked Work Items
+## [x] SF-209: Blocked Work Items
+
+- Merged into main (commit `a171455`).
+- Teammate review status is preserved as originally recorded (no separate reviewer name or approval logged).
 
 - Implement block and unblock actions.
 - Require blocked reason.
@@ -386,7 +389,7 @@ Acceptance Criteria:
 - Invalid blocking requests are rejected.
 - Blocked duration is calculated correctly.
 
-## [ ] SF-210: Task 2 Testing and Review
+## [R] SF-210: Task 2 Testing and Review
 
 - Review backlog management.
 - Review drag and drop.

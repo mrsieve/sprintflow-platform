@@ -161,7 +161,134 @@
                 </x-empty-state>
             @endif
         @else
-            <div class="overflow-x-auto">
+            {{-- Mobile and Tablet Stacked Cards --}}
+            <div class="divide-y divide-border lg:hidden" data-projects-mobile>
+                @foreach ($projects as $project)
+                    @php
+                        $profileVariant = match ($project->profile) {
+                            \App\Enums\ProjectProfile::Formal => 'indigo',
+                            \App\Enums\ProjectProfile::Standard => 'primary',
+                            \App\Enums\ProjectProfile::Lite => 'success',
+                        };
+                        $statusVariant = match ($project->status) {
+                            \App\Enums\ProjectStatus::Active => 'success',
+                            \App\Enums\ProjectStatus::Draft => 'warning',
+                        };
+                        $criticalityVariant = match ($project->criticality) {
+                            \App\Enums\ProjectCriticality::High => 'danger',
+                            \App\Enums\ProjectCriticality::Medium => 'warning',
+                            \App\Enums\ProjectCriticality::Low => 'neutral',
+                        };
+                        $evaluatedProfile = $profileEvaluations[$project->id]['profile'] ?? $project->suggested_profile;
+                        $hasSuggestionDrift = $project->suggested_profile !== $evaluatedProfile;
+                        $isProfileOverridden = ! $hasSuggestionDrift && $project->profile !== $project->suggested_profile;
+                    @endphp
+                    <div class="space-y-3 p-4 transition-colors duration-150 hover:bg-background/60">
+                        <div class="flex items-start justify-between gap-3">
+                            <a href="{{ route('projects.show', $project) }}" class="group min-w-0 flex-1 focus:outline-none">
+                                <span class="block truncate text-sm font-semibold text-text-primary transition-colors duration-150 group-hover:text-primary group-focus:text-primary">
+                                    {{ $project->name }}
+                                </span>
+                                <span class="mt-0.5 block truncate text-xs text-text-secondary">
+                                    <span class="font-medium text-text-primary">{{ $project->key }}</span>
+                                    @if ($project->manager)
+                                        | Manager: {{ $project->manager->name }}
+                                    @endif
+                                </span>
+                            </a>
+
+                            <div class="shrink-0">
+                                <x-badge :variant="$statusVariant" size="sm" :dot="true">
+                                    {{ $project->status->label() }}
+                                </x-badge>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <x-badge :variant="$profileVariant" size="sm">
+                                {{ $project->profile->label() }}
+                            </x-badge>
+                            <x-badge :variant="$criticalityVariant" size="sm">
+                                {{ $project->criticality->label() }}
+                            </x-badge>
+                            @if ($hasSuggestionDrift)
+                                <span class="inline-flex items-center gap-1 text-[11px] font-medium text-warning">
+                                    <i data-lucide="alert-triangle" class="h-3 w-3 shrink-0" aria-hidden="true"></i>
+                                    <span>Recommended: {{ $evaluatedProfile->label() }}</span>
+                                </span>
+                            @elseif ($isProfileOverridden)
+                                <span class="text-[11px] text-text-secondary">
+                                    Suggested: {{ $project->suggested_profile->label() }}
+                                </span>
+                            @endif
+                        </div>
+
+                        <dl class="grid grid-cols-3 gap-2 border-t border-border/80 pt-2.5 text-xs">
+                            <div>
+                                <dt class="text-[11px] text-text-secondary">Team</dt>
+                                <dd class="mt-0.5 font-medium tabular-nums text-text-primary">{{ $project->team_size }}</dd>
+                            </div>
+                            <div>
+                                <dt class="text-[11px] text-text-secondary">Duration</dt>
+                                <dd class="mt-0.5 font-medium tabular-nums text-text-primary">
+                                    {{ $project->duration_weeks }} {{ $project->duration_weeks === 1 ? 'wk' : 'wks' }}
+                                </dd>
+                            </div>
+                            <div class="text-right">
+                                <dt class="text-[11px] text-text-secondary">Members</dt>
+                                <dd class="mt-0.5 font-medium tabular-nums">
+                                    <a
+                                        href="{{ route('members.index', ['project' => $project->key]) }}"
+                                        title="View {{ $project->key }} members"
+                                        class="inline-flex items-center gap-1 rounded-md text-primary hover:underline focus:outline-none focus:ring-2 focus:ring-blue-200"
+                                    >
+                                        <i data-lucide="users" class="h-3.5 w-3.5" aria-hidden="true"></i>
+                                        <span>{{ $project->memberships_count }}</span>
+                                    </a>
+                                </dd>
+                            </div>
+                        </dl>
+
+                        <div class="flex items-center justify-end gap-2 border-t border-border/80 pt-2.5">
+                            <a
+                                href="{{ route('projects.show', $project) }}"
+                                title="View project"
+                                aria-label="View {{ $project->name }}"
+                                class="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-surface text-text-secondary transition-colors duration-150 hover:bg-background hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-blue-200"
+                            >
+                                <i data-lucide="eye" class="h-4 w-4" aria-hidden="true"></i>
+                            </a>
+
+                            @can('update', $project)
+                                <a
+                                    href="{{ route('projects.edit', $project) }}"
+                                    title="Edit project"
+                                    aria-label="Edit {{ $project->name }}"
+                                    class="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-surface text-text-secondary transition-colors duration-150 hover:bg-background hover:text-primary focus:outline-none focus:ring-2 focus:ring-blue-200"
+                                >
+                                    <i data-lucide="pencil" class="h-4 w-4" aria-hidden="true"></i>
+                                </a>
+                            @endcan
+
+                            @can('delete', $project)
+                                <button
+                                    type="button"
+                                    title="Delete project"
+                                    aria-label="Delete {{ $project->name }}"
+                                    x-data
+                                    @click="$dispatch('prepare-delete-project', { url: @js(route('projects.destroy', $project)), key: @js($project->key), name: @js($project->name) }); $dispatch('open-modal', 'delete-project')"
+                                    class="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-surface text-text-secondary transition-colors duration-150 hover:border-red-200 hover:bg-red-50 hover:text-danger focus:outline-none focus:ring-2 focus:ring-red-200"
+                                >
+                                    <i data-lucide="trash-2" class="h-4 w-4" aria-hidden="true"></i>
+                                </button>
+                            @endcan
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+
+            {{-- Desktop Table --}}
+            <div class="hidden overflow-x-auto lg:block" data-projects-desktop>
                 <table class="min-w-full divide-y divide-border text-left text-sm">
                     <thead class="bg-background/80 text-xs font-semibold uppercase tracking-wide text-text-secondary">
                         <tr>
