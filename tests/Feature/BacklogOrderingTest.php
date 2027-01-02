@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\WorkItemPriority;
 use App\Models\Project;
 use App\Models\ProjectMember;
+use App\Models\Sprint;
 use App\Models\User;
 use App\Models\WorkItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -248,8 +249,9 @@ class BacklogOrderingTest extends TestCase
         $standaloneA1 = WorkItem::factory()->forProject($projectA)->bug()->create(['backlog_position' => 1]);
         $standaloneA2 = WorkItem::factory()->forProject($projectA)->bug()->create(['backlog_position' => 2]);
 
+        $sprint = Sprint::factory()->forProject($projectA)->create();
         $sprintItem = WorkItem::factory()->forProject($projectA)->story()->create();
-        $sprintItem->forceFill(['sprint_id' => 55])->save();
+        $sprintItem->forceFill(['sprint_id' => $sprint->id])->save();
 
         $deletedItem = WorkItem::factory()->forProject($projectA)->story()->create();
         $deletedItem->delete();
@@ -413,9 +415,10 @@ class BacklogOrderingTest extends TestCase
             'created_by' => $pm->id,
         ]);
 
+        $sprint = Sprint::factory()->forProject($project)->create();
         $epicInBacklog = WorkItem::factory()->forProject($project)->epic()->create(['title' => 'Backlog Epic']);
         $epicWithSprint = WorkItem::factory()->forProject($project)->epic()->create(['title' => 'Sprint Epic With Backlog Child']);
-        $epicWithSprint->forceFill(['sprint_id' => 42])->save();
+        $epicWithSprint->forceFill(['sprint_id' => $sprint->id])->save();
         WorkItem::factory()->forProject($project)->story()->withParent($epicWithSprint)->create(['title' => 'Backlog Child']);
 
         $this->actingAs($pm)

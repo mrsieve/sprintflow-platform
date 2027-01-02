@@ -6,6 +6,7 @@ use App\Enums\WorkItemPriority;
 use App\Enums\WorkItemStatus;
 use App\Enums\WorkItemType;
 use App\Models\Project;
+use App\Models\Sprint;
 use App\Models\User;
 use App\Models\WorkItem;
 use App\Services\BacklogService;
@@ -102,11 +103,12 @@ class BacklogServiceTest extends TestCase
             'story_points' => 2,
             'backlog_position' => 1,
         ]);
+        $sprint = Sprint::factory()->forProject($project)->create();
         $sprintItem = WorkItem::factory()->forProject($project)->story()->withParent($epicA)->create([
             'title' => 'Already in Sprint',
             'story_points' => 8,
         ]);
-        $sprintItem->forceFill(['sprint_id' => 99])->save();
+        $sprintItem->forceFill(['sprint_id' => $sprint->id])->save();
 
         $result = $this->service->listBacklogForUser($pm, $project, $this->service->normalizeFilters([]));
 

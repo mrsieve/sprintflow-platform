@@ -741,3 +741,36 @@ Record actual development sessions below this section.
   - `php artisan route:list --except-vendor`: Passed (`34` routes; no new routes added).
   - `git diff --check`: Passed (exit code `0`).
 - Status: Ready for Review (`[R]`)
+
+### 2027-01-02: Ticket SF-301
+
+- Contributor: Mr. Siev E
+- Ticket: SF-301
+- AI Tool: Google Antigravity CLI
+- AI Model: Gemini Helium (High)
+- Goal: Implement SF-301 Sprint Foundation on branch `task-3` (create `SprintStatus` enum, `sprints` migration, deferred `work_items.sprint_id` foreign key migration, `Sprint` model, `SprintFactory`, `Project`/`Sprint`/`WorkItem`/`User` relationships, `SprintPolicy` registered in `AppServiceProvider`, updated affected existing tests, new unit/feature/authorization tests, and documentation updates) without adding Sprints UI, production `sprints.*` routes, or running local MySQL migrations.
+- Prompt: Approved SF-301 implementation plan on branch `task-3` with decisions: (1) isolated SQLite `:memory:` testing only, do not migrate local MySQL; (2) Admin and managing PM can update and manage items on Planned and Active sprints, Completed sprints remain read-only, delete/start are Planned-only, complete is Active-only, Product Owner remains view-only, enforce membership and Lite restrictions; (3) reuse `SprintPolicy` delegating to `ProjectPolicy::viewSprints` and `ProjectPolicy::manageSprints`, test route enforcement with test-only guarded routes, no new middleware, no production sprint routes or UI; (4) mark `SF-210` `[x]` merged at `1d05bf6` (Task 2 `10/10`, overall `20/40`) and mark `SF-301` `[R]` after verification.
+- AI Actions:
+  - Created `app/Enums/SprintStatus.php` with backed string cases (`planned`, `active`, `completed`), `label()`, and `values()`.
+  - Created `database/migrations/2027_01_02_000001_create_sprints_table.php` matching `docs/DATABASE-DESIGN.md` with `project_id` (`cascadeOnDelete()`), `created_by` (`restrictOnDelete()`), default `planned` status, and composite indexes (`['project_id', 'status']`, `['project_id', 'start_date']`, `['project_id', 'end_date']`).
+  - Created `database/migrations/2027_01_02_000002_add_sprint_foreign_key_to_work_items_table.php` enforcing the deferred `work_items.sprint_id -> sprints.id` FK with `nullOnDelete()` and clean `down()` rollback, leaving `2027_01_01_000001_create_work_items_table.php` untouched.
+  - Created `app/Models/Sprint.php` with mass-assignment protection for `project_id`, `status`, `created_by`, `started_at`, and `completed_at`, proper casts, `project()`/`creator()`/`workItems()` relationships, lifecycle helpers (`isPlanned`, `isActive`, `isCompleted`, `isReadOnly`, `belongsToProject`), and query scopes (`accessibleBy` excluding inactive users and Lite projects, `forProject`, `withStatus`, `planned`, `active`, `completed`, `orderedByDate`).
+  - Created `database/factories/SprintFactory.php` defaulting to sprint-capable `standard()` projects and reusing the project's `manager_id` as `created_by`, with `forProject`, `createdBy`, `planned`, `active`, `completed`, `withoutGoal`, `withCapacity`, and `dateRange` states.
+  - Updated `app/Models/Project.php` (`sprints()`, `activeSprint()`), `app/Models/WorkItem.php` (`sprint()`), and `app/Models/User.php` (`createdSprints()`).
+  - Created `app/Policies/SprintPolicy.php` delegating to `ProjectPolicy::viewSprints()` and `ProjectPolicy::manageSprints()` and registered it in `app/Providers/AppServiceProvider.php`.
+  - Updated affected existing tests to use real `Sprint::factory()` records instead of hardcoded placeholder `sprint_id` values and updated the active FK assertion: `tests/Feature/WorkItemFoundationTest.php`, `tests/Unit/BacklogServiceTest.php`, `tests/Feature/BacklogInterfaceTest.php`, and `tests/Feature/BacklogOrderingTest.php`.
+  - Created `tests/Unit/SprintStatusTest.php`, `tests/Feature/SprintFoundationTest.php`, and `tests/Feature/SprintAuthorizationTest.php` (including test-only `can:`-guarded HTTP routes verifying Lite-project `403`, role checks, inactive-user logout, and cross-project `404` bindings).
+  - Updated `docs/PROJECT-PLAN.md` (`SF-210` marked `[x]` at `1d05bf6`, Task 2 `10/10`, overall `20/40`, `SF-301` marked `[R]`) and `docs/AI-LOG.md`.
+- Files Changed: Created `app/Enums/SprintStatus.php`, `app/Models/Sprint.php`, `app/Policies/SprintPolicy.php`, `database/factories/SprintFactory.php`, `database/migrations/2027_01_02_000001_create_sprints_table.php`, `database/migrations/2027_01_02_000002_add_sprint_foreign_key_to_work_items_table.php`, `tests/Unit/SprintStatusTest.php`, `tests/Feature/SprintFoundationTest.php`, and `tests/Feature/SprintAuthorizationTest.php`. Modified `app/Models/Project.php`, `app/Models/User.php`, `app/Models/WorkItem.php`, `app/Providers/AppServiceProvider.php`, `tests/Feature/WorkItemFoundationTest.php`, `tests/Unit/BacklogServiceTest.php`, `tests/Feature/BacklogInterfaceTest.php`, `tests/Feature/BacklogOrderingTest.php`, `docs/PROJECT-PLAN.md`, and `docs/AI-LOG.md`.
+- Manual Review: Pending human review and teammate PR review before merging into `main`. Local MySQL `sprintflow` migrations have not been executed yet per approved plan.
+- Corrections or Rejected Changes: Fixed a chained `->all()->all()` typo and expected date order in `SprintFoundationTest::test_sprint_scopes_and_lite_exclusion()` before running tests. Initial full test run surfaced 3 additional pre-existing tests (`BacklogInterfaceTest` line 148, `BacklogOrderingTest` lines 252 and 418) using hardcoded `sprint_id` values (`10`, `55`, `42`) hidden in earlier truncated search output; updated all three to use `Sprint::factory()->forProject(...)->create()` without weakening assertions. In the Windows command sandbox, `php vendor/bin/pint --test` and `php artisan test --no-coverage` hit sandbox restrictions (`AppData\Local\Temp` and `vendor/autoload.php`) and were executed outside the sandbox instead.
+- Testing Results:
+  - Baseline (`1d05bf6`): `288 passed (4097 assertions)` (isolated SQLite `:memory:`).
+  - Initial SF-301 suite: `3 failed, 305 passed (4470 assertions)` (only the 3 hardcoded `sprint_id` test setups listed above).
+  - Final suite (`php artisan test --no-coverage`): Passed (`308 passed (4542 assertions)`, `18.17s`, isolated SQLite `:memory:`; +20 new tests, +445 assertions, zero failures, zero regressions).
+  - `php vendor/bin/pint --test`: Passed (`{"tool":"pint","result":"passed"}`).
+  - `npm run build`: Passed (`vite v6.4.6`, 2304 modules transformed, built in `3.44s`).
+  - `php artisan route:list --except-vendor`: Passed (`34` routes; no production `sprints.*` routes added).
+  - `git diff --check`: Passed (exit code `0`).
+  - Dash check (`[\u2013\u2014]`): Clean across all created and modified files.
+- Status: Ready for Review (`[R]`)

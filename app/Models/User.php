@@ -88,6 +88,14 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasMany<Sprint, $this>
+     */
+    public function createdSprints(): HasMany
+    {
+        return $this->hasMany(Sprint::class, 'created_by');
+    }
+
+    /**
      * @return HasMany<ProjectMember, $this>
      */
     public function projectMemberships(): HasMany
